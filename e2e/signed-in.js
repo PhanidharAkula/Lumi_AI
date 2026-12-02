@@ -1312,6 +1312,19 @@ await state(
               "",
           "the form was not emptied"
         );
+        // And the support inbox is asked to have it, once, by its id.
+        const saved = mock.tables.support_tickets.find(
+          (x) => x.subject === "Cards not saving"
+        );
+        for (let i = 0; i < 30; i++) {
+          if (mock.asked((r) => r.path === "/api/support").length) break;
+          await sleep(100);
+        }
+        const mailed = mock.asked((r) => r.path === "/api/support");
+        must(
+          mailed.length === 1 && mailed[0].body?.id === saved?.id,
+          `the support inbox was asked ${mailed.length} times, for ${mailed[0]?.body?.id}`
+        );
         must(
           /Your messages[\s\S]*Cards not saving[\s\S]*Received/.test(
             await page.locator("main").innerText()
@@ -1927,7 +1940,10 @@ await extra(
         .length === 1,
       "use was not asked for once"
     );
-    await page.getByText("16,500").waitFor({ timeout: 5000 });
+    await page
+      .locator("main tbody")
+      .getByText("16,500")
+      .waitFor({ timeout: 5000 });
     const header = () => page.locator("main table thead").innerText();
     must(/\bTokens\b/.test(await header()), "there is no Tokens column");
     // No store to read them from (as on a machine with none): the column
@@ -2583,7 +2599,16 @@ await state(
       /^button \| Give back this week( #2)?$/,
       async (el, { id }) => {
         const n = id.endsWith("#2") ? 2 : 1;
-        const ms = await react(page, () => el.click(), P.toast);
+        // The test's server has nothing to give back to person1, and gives
+        // person2 their week back.
+        const ms = await react(
+          page,
+          () => el.click(),
+          P.toast,
+          n === 1
+            ? "person1@example.test hasn't used any"
+            : "person2@example.test has this week's allowance back"
+        );
         must(
           mock.asked(
             (r) => r.path === "/api/stats" && r.body?.giveBack === `u${n}`
@@ -5934,7 +5959,11 @@ await extra(
     mock.tables.__people[3].is_blocked = true;
     await freshStart(page);
     await page.goto(BASE + "/admin");
-    await page.getByText("spent on Lumi this week").waitFor({ timeout: 10000 });
+    // The figure itself: the heading reads "Spent on Lumi this week" while it
+    // is still being added up.
+    await page
+      .getByText(/\$\d[\d.,]* spent on Lumi this week/)
+      .waitFor({ timeout: 10000 });
     const text = (await page.locator("main").innerText()).replace(/\s+/g, " ");
     must(
       /Lumi is paused: nobody gets answers/.test(text) &&

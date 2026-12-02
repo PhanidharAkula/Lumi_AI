@@ -51,3 +51,6 @@ evals/.results/
 
 # What the control tests wrote on their last run
 e2e/.results/
+
+# The email contact list: everyone's address, never committed.
+emails/brevo-contacts.csv

@@ -415,6 +415,56 @@ export async function giveWeekBack(
   }
 }
 
+/* ── Messages from Help, emailed to the support inbox ─────────────────── */
+
+/** The most Help messages one person can have emailed in a day. Far above
+ *  what anyone writes; it is there so the route cannot be used to send mail
+ *  in bulk. */
+export const SUPPORT_MAILS_A_DAY = 20;
+
+/**
+ * May this message be emailed to the support inbox now? Once for each
+ * message (a second call for the same one is turned away for 30 days), and
+ * at most SUPPORT_MAILS_A_DAY a day for each person. Fails open like the
+ * rest of this file: with no store, or on an error, it is allowed; the
+ * route's own check (only a message written in the last few minutes) still
+ * stands.
+ */
+export async function supportMailAllowed(
+  userId: string,
+  ticketId: string,
+  day: string
+): Promise<boolean> {
+  if (!KV_CONFIGURED) return true;
+  const once = `support-mail:${ticketId}`;
+  const daily = `support-mail-day:${userId}:${day}`;
+  try {
+    // This message, once: a call for one already sent is turned away, and
+    // is not counted against the day.
+    const first = await kvSingle([
+      "SET",
+      once,
+      "1",
+      "NX",
+      "EX",
+      String(30 * 86400),
+    ]);
+    if (first !== "OK") return false;
+    const res = await kvPipe([
+      ["INCR", daily],
+      ["EXPIRE", daily, String(2 * 86400), "NX"],
+    ]);
+    const count = Number(res?.[0]?.result ?? 0) || 0;
+    return count <= SUPPORT_MAILS_A_DAY;
+  } catch (err) {
+    console.error(
+      "[support] supportMailAllowed failed:",
+      (err as Error)?.message
+    );
+    return true;
+  }
+}
+
 /* ── Lumi paused for everyone ────────────────────────────────────────────── */
 
 let pausedKept: { paused: boolean; at: number } | null = null;

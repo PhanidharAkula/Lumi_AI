@@ -13,7 +13,7 @@ function devApiPlugin() {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const route = (req.url || "").match(
-          /^\/api\/(chat|usage|stats|speak)(?:[/?]|$)/
+          /^\/api\/(chat|usage|stats|speak|support)(?:[/?]|$)/
         );
         if (!route) return next();
         try {
@@ -87,6 +87,8 @@ export default defineConfig(({ mode }) => {
     "ELEVENLABS_MODEL",
     "ELEVENLABS_VOICE_FEMALE",
     "ELEVENLABS_VOICE_MALE",
+    // Help messages, emailed to the support inbox (api/support.ts).
+    "BREVO_API_KEY",
   ]) {
     if (env[name]) process.env[name] = env[name];
   }

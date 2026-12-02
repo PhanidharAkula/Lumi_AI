@@ -403,6 +403,8 @@ export async function installMock(context, base) {
           body: wav,
         });
       }
+      // A Help message, emailed to the support inbox (api/support.ts).
+      if (url.pathname === "/api/support") return json({ sent: true });
       if (url.pathname === "/api/stats" && req.method() === "POST") {
         // What each person cost this week: a figure for every other one.
         if (Array.isArray(body?.use))

@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePageMeta } from "@shared/hooks/usePageMeta";
 import {
   createTicket,
+  emailToSupport,
   type SupportTicket,
 } from "@shared/services/supportService";
 import { useAuth } from "@data/auth";
@@ -134,6 +135,8 @@ export default function Support() {
       data,
       ...(list ?? []),
     ]);
+    // And to the support inbox, where it is answered (not waited for).
+    void emailToSupport(data.id);
     setSubject("");
     setMessage("");
     toast("Sent. Thanks for writing in.");

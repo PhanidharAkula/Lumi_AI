@@ -39,6 +39,7 @@ function fakeStore() {
               : null,
         };
       case "SET":
+        if (rest.includes("NX") && texts.has(key!)) return { result: null };
         texts.set(key!, rest[0]!);
         return { result: "OK" };
       case "DEL":
@@ -495,5 +496,24 @@ describe("Lumi stopped by an admin", () => {
       "ai_paused"
     );
     expect(stoppedFor({ blocked: false, admin: false }, false)).toBeNull();
+  });
+});
+
+describe("a Help message, emailed once", () => {
+  it("lets each message through once, and each person a few a day", async () => {
+    const { supportMailAllowed, SUPPORT_MAILS_A_DAY } = await load();
+    expect(await supportMailAllowed("user", "t-1", "2026-12-02")).toBe(true);
+    expect(await supportMailAllowed("user", "t-1", "2026-12-02")).toBe(false);
+    for (let i = 2; i <= SUPPORT_MAILS_A_DAY; i++) {
+      expect(await supportMailAllowed("user", `t-${i}`, "2026-12-02")).toBe(
+        true
+      );
+    }
+    expect(await supportMailAllowed("user", "t-extra", "2026-12-02")).toBe(
+      false
+    );
+    // Someone else, and the next day, start afresh.
+    expect(await supportMailAllowed("other", "t-o", "2026-12-02")).toBe(true);
+    expect(await supportMailAllowed("user", "t-next", "2026-12-03")).toBe(true);
   });
 });

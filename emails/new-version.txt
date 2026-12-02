@@ -1,0 +1,49 @@
+Subject: A new Lumi is on its way
+
+Hi there,
+
+I've rebuilt Lumi from the ground up. It looks different, it's faster, and it's built around one idea: studying the cards you're about to forget, a few minutes a day.
+
+You don't need to do anything. Sign in with the same Google account and everything you've made is there: your classes, files, cards, practice tests, saved chats and progress.
+
+
+WHAT'S NEW
+
+Today shows what's due, and nothing else
+Every card has its own schedule and comes back right before you'd forget it.
+
+See how much of each class you remember
+Each class name is highlighted in proportion to what you still know. It fades as cards come due and fills back in as you review.
+
+Cards from your own material
+Notes, slides, PDFs, Word files, code or a photo of the whiteboard. Ask for 10, 20 or 30 cards and you get exactly that many, or a plain answer when the material doesn't hold that many.
+
+Practice tests that mark written answers
+10, 20 or 30 questions: multiple choice, true or false, and written answers marked on meaning, with a line of feedback on each. Anything you miss becomes a card in one press.
+
+Ask, a tutor that knows your notes
+Answers from your class material and says where each answer came from. It shows its working, writes maths and code properly, replies in the language you write in, and can search the web when you turn that on.
+
+Progress, a dark theme, and a proper phone layout
+Your streak and what's coming due this week, light or dark to match your device, and every screen made for touch.
+
+
+WHAT CHANGES FOR YOU
+
+Use is counted by the week. Instead of a daily limit, each account has 30,000 tokens a week, about 300 answers, shared across questions, cards and tests. It starts again every Monday, and Settings shows how much is left.
+
+Room for files. Each account keeps up to 100 MB of files, up to 50 MB each. If you already keep more, nothing is removed; new files can be added once you're under it.
+
+Talk is retired. The voice mode is gone; everything it did, Ask does in writing.
+
+
+Open Lumi: https://studywithlumi.com
+
+If something looks wrong or you miss something from the old version, reply to this email. I read every message.
+
+Thanks for studying with Lumi,
+Phanidhar
+
+--
+You're getting this because you have a Lumi account.
+support@studywithlumi.com

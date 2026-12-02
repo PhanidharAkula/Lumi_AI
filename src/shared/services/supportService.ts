@@ -55,6 +55,31 @@ export const createTicket = async (
   }
 };
 
+/**
+ * Have a message just saved emailed to the support inbox (api/support.ts),
+ * so it is seen and answered where the rest of support is. Not waited for:
+ * the message is saved and shows in Admin, Messages whatever happens here.
+ */
+export async function emailToSupport(id: string): Promise<void> {
+  try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    await fetch("/api/support", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(session?.access_token
+          ? { Authorization: `Bearer ${session.access_token}` }
+          : {}),
+      },
+      body: JSON.stringify({ id }),
+    });
+  } catch {
+    /* saved all the same */
+  }
+}
+
 // All tickets belonging to the signed-in user, newest first.
 export const getMyTickets = async (): Promise<{
   data: SupportTicket[];

@@ -111,6 +111,12 @@ const PrivacyPage = () => {
             <strong>Google</strong> provides sign-in.
           </li>
           <li>
+            <strong>Brevo</strong> handles our email. Messages you send from the
+            Help page or to support reach us through it, and so do our replies.
+            Your name and email address are kept there so we can tell you about
+            changes to Lumi; every such email has a link to stop them.
+          </li>
+          <li>
             <strong>Vercel</strong> hosts the app, and <strong>Upstash</strong>{" "}
             keeps the usage counts.
           </li>
