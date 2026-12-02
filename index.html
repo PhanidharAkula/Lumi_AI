@@ -2,34 +2,33 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
-    <title>Lumi AI - Your AI Study Assistant</title>
-    <meta name="description" content="Upload study materials and Lumi turns them into conversations, quizzes, flashcards, and review." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Lumi AI - Study what you're about to forget</title>
+    <meta name="description" content="Add your notes, slides or readings. Lumi turns them into flashcards and practice tests, then brings each card back right before it slips your mind." />
     <link rel="canonical" href="https://www.studywithlumi.com/" />
 
-    <!-- Favicons (served from /public at the site root) -->
+    <!-- Icons (served from /public at the site root) -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
-    <meta name="theme-color" content="#f3edde" />
+    <meta name="theme-color" content="#ffffff" />
+    <!-- The theme, set before anything is drawn (see the file). -->
+    <script src="/theme.js"></script>
     <link rel="manifest" href="/site.webmanifest" />
 
-    <!-- The Luminarium type system: Fraunces (display serif), Schibsted
-         Grotesk (UI/body), Spline Sans Mono (instrument labels). Loaded here
-         (not via CSS @import) so the fetch starts in parallel with the JS. -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=Schibsted+Grotesk:ital,wght@0,400..900;1,400..900&family=Spline+Sans+Mono:ital,wght@0,300..700;1,300..700&display=swap"
-      rel="stylesheet"
-    />
+    <!-- Fonts are bundled with the app (no third-party font requests); the
+         build adds preload hints for them here. -->
+
+    <!-- Open the connection to the database early: a signed-in visit needs it
+         for its very first screen. -->
+    <link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin />
 
     <!-- Open Graph / social preview -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Lumi AI" />
-    <meta property="og:title" content="Lumi AI - Your AI Study Assistant" />
-    <meta property="og:description" content="Upload study materials and Lumi turns them into conversations, quizzes, flashcards, and review." />
+    <meta property="og:title" content="Lumi AI - Study what you're about to forget" />
+    <meta property="og:description" content="Flashcards and practice tests from your own notes, brought back right before they slip your mind." />
     <meta property="og:url" content="https://www.studywithlumi.com/" />
     <meta property="og:image" content="https://www.studywithlumi.com/og-image.png" />
     <meta property="og:image:width" content="1200" />
@@ -37,12 +36,12 @@
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Lumi AI - Your AI Study Assistant" />
-    <meta name="twitter:description" content="Upload study materials and Lumi turns them into conversations, quizzes, flashcards, and review." />
+    <meta name="twitter:title" content="Lumi AI - Study what you're about to forget" />
+    <meta name="twitter:description" content="Flashcards and practice tests from your own notes, brought back right before they slip your mind." />
     <meta name="twitter:image" content="https://www.studywithlumi.com/og-image.png" />
 
-    <!-- Structured data: brand + logo, site, and app (helps Google show the
-         correct name/logo and understand the product). -->
+    <!-- Structured data: brand, site and app, so search engines show the right
+         name and logo and understand what the product is. -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -67,7 +66,7 @@
             "url": "https://www.studywithlumi.com/",
             "applicationCategory": "EducationalApplication",
             "operatingSystem": "Web",
-            "description": "Upload study materials and Lumi turns them into conversations, quizzes, flashcards, and review.",
+            "description": "Add your notes, slides or readings. Lumi turns them into flashcards and practice tests, then brings each card back right before it slips your mind.",
             "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
           }
         ]

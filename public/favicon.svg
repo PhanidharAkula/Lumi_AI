@@ -1,12 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
-  <rect width="120" height="120" rx="27" fill="#171326"/>
-  <circle cx="60" cy="60" r="48" fill="none" stroke="#f5eedb" stroke-width="1" stroke-dasharray="0.8 6" opacity="0.45"/>
-  <g fill="#c79a33">
-    <path d="M60 28 Q63 57 92 60 Q63 63 60 92 Q57 63 28 60 Q57 57 60 28 Z" opacity="0.78" transform="rotate(45 60 60)" />
-    <path d="M60 18 Q64.5 55.5 102 60 Q64.5 64.5 60 102 Q55.5 64.5 18 60 Q55.5 55.5 60 18 Z"/>
-  </g>
-  <circle cx="60" cy="60" r="7.5" fill="#171326"/>
-  <circle cx="60" cy="60" r="2.6" fill="#f5eedb"/>
-  <circle cx="94" cy="30" r="2" fill="#f5eedb" opacity="0.9"/>
-  <circle cx="30" cy="88" r="1.6" fill="#f5eedb" opacity="0.7"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#ffe94e"/>
+  <path d="M21 15h9.5v24.5H43V49H21z" fill="#162341"/>
 </svg>

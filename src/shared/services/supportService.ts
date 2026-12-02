@@ -1,4 +1,4 @@
-import { supabase } from "@shared/lib/supabaseClient";
+import { currentUser, supabase } from "@shared/lib/supabaseClient";
 
 export type TicketStatus = "open" | "in_progress" | "resolved";
 
@@ -25,9 +25,7 @@ export const createTicket = async (
   input: NewTicket
 ): Promise<{ data: SupportTicket | null; error: string | null }> => {
   try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await currentUser();
     if (!user) {
       return { data: null, error: "Please sign in to contact support." };
     }
@@ -63,9 +61,7 @@ export const getMyTickets = async (): Promise<{
   error: string | null;
 }> => {
   try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await currentUser();
     if (!user) return { data: [], error: null };
 
     const { data, error } = await supabase

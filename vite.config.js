@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 
-// Dev-only plugin: serve the /api/* serverless functions (chat, tts, usage)
+// Dev-only plugin: serve the /api/* serverless functions (chat, usage)
 // through Vite's dev server so AI + the usage bar work locally without
 // `vercel dev`. The API key stays server-side (process.env, never the bundle).
 function devApiPlugin() {
@@ -12,7 +12,9 @@ function devApiPlugin() {
     apply: "serve",
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
-        const route = (req.url || "").match(/^\/api\/(chat|tts|usage)(?:[/?]|$)/);
+        const route = (req.url || "").match(
+          /^\/api\/(chat|usage|stats|speak)(?:[/?]|$)/
+        );
         if (!route) return next();
         try {
           const mod = await server.ssrLoadModule(`/api/${route[1]}.ts`);
@@ -36,15 +38,61 @@ function devApiPlugin() {
   };
 }
 
+// Build-only plugin: preload the two typefaces every screen uses (the latin
+// cuts of Host Grotesk and Literata). Without the hint the browser only finds
+// them after the stylesheet and the first render, and text flashes from the
+// fallback font to the real one. The file names are hashed, so the tags are
+// written from the finished bundle.
+function preloadFontsPlugin() {
+  const wanted = [
+    /host-grotesk-latin-wght-normal-[\w-]+\.woff2$/,
+    /literata-latin-wght-normal-[\w-]+\.woff2$/,
+  ];
+  return {
+    name: "lumi-preload-fonts",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, ctx) {
+        return Object.keys(ctx.bundle ?? {})
+          .filter((file) => wanted.some((re) => re.test(file)))
+          .sort()
+          .map((file) => ({
+            tag: "link",
+            attrs: {
+              rel: "preload",
+              as: "font",
+              type: "font/woff2",
+              href: `/${file}`,
+              crossorigin: "",
+            },
+            injectTo: "head",
+          }));
+      },
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   // Load non-VITE_ env (e.g. LUMI_API_KEY) so the dev API can read it.
   const env = loadEnv(mode, process.cwd(), "");
   if (env.LUMI_API_KEY) process.env.LUMI_API_KEY = env.LUMI_API_KEY;
-  if (env.LUMI_MODEL) process.env.LUMI_MODEL = env.LUMI_MODEL;
-  // Text-to-speech (voice replies) - key + optional model override.
-  if (env.LUMI_TTS_KEY) process.env.LUMI_TTS_KEY = env.LUMI_TTS_KEY;
-  if (env.LUMI_TTS_MODEL) process.env.LUMI_TTS_MODEL = env.LUMI_TTS_MODEL;
+  // The models are named in api/_models.ts. These two are only for trying a
+  // different one without a code change.
+  // The voice (api/speak.ts). Without these the endpoint has no key and
+  // answers "Listening is unavailable right now."
+  for (const name of [
+    "ELEVENLABS_API_KEY",
+    "ELEVENLABS_MODEL",
+    "ELEVENLABS_VOICE_FEMALE",
+    "ELEVENLABS_VOICE_MALE",
+  ]) {
+    if (env[name]) process.env[name] = env[name];
+  }
+  if (env.LUMI_MODEL_SMALL) process.env.LUMI_MODEL_SMALL = env.LUMI_MODEL_SMALL;
+  if (env.LUMI_MODEL_MEDIUM)
+    process.env.LUMI_MODEL_MEDIUM = env.LUMI_MODEL_MEDIUM;
   // Expose Supabase URL + anon key to the dev /api/chat so it can verify the
   // caller's session (in production Vercel provides these to the function).
   if (env.VITE_SUPABASE_URL)
@@ -53,13 +101,15 @@ export default defineConfig(({ mode }) => {
     process.env.VITE_SUPABASE_ANON_KEY = env.VITE_SUPABASE_ANON_KEY;
 
   return {
-    plugins: [react(), tailwindcss(), devApiPlugin()],
+    plugins: [react(), tailwindcss(), devApiPlugin(), preloadFontsPlugin()],
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),
         "@app": path.resolve(__dirname, "./src/app"),
         "@features": path.resolve(__dirname, "./src/features"),
         "@shared": path.resolve(__dirname, "./src/shared"),
+        "@ui": path.resolve(__dirname, "./src/ui"),
+        "@data": path.resolve(__dirname, "./src/data"),
       },
     },
     base: "/",
@@ -86,9 +136,14 @@ export default defineConfig(({ mode }) => {
         output: {
           // Peel the heavy, self-contained vendor libraries out of the route
           // chunks: the chat view pulls in highlight.js + KaTeX + the markdown
-          // pipeline, and the welcome page pulls in Lottie. Splitting them into
-          // their own chunks lets them download in parallel and stay cached
-          // across app deploys instead of bloating a single feature chunk.
+          // pipeline. Splitting them into their own chunks lets them download
+          // in parallel and stay cached across app deploys instead of bloating
+          // a single feature chunk.
+          // The same goes for what every page needs: the Supabase SDK is over
+          // half of the startup code and React, the router and the query cache
+          // most of the rest. In their own chunks they download alongside the
+          // (small) app code, and a deploy that only changes app code leaves
+          // them cached.
           // Anything unmatched keeps Vite's default React.lazy() chunking.
           manualChunks(id) {
             if (!id.includes("node_modules")) return;
@@ -107,8 +162,14 @@ export default defineConfig(({ mode }) => {
               id.includes("/motion-utils/")
             )
               return "vendor-motion";
-            if (id.includes("/lottie-web/") || id.includes("/lottie-react/"))
-              return "vendor-lottie";
+            if (/[/\\]node_modules[/\\](@supabase|iceberg-js)[/\\]/.test(id))
+              return "vendor-supabase";
+            if (
+              /[/\\]node_modules[/\\](react|react-dom|scheduler|react-router|react-router-dom|@remix-run|@tanstack)[/\\]/.test(
+                id
+              )
+            )
+              return "vendor-react";
           },
         },
       },

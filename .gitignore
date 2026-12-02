@@ -45,3 +45,9 @@ coverage/
 
 # Local-only working docs (QA checklists, scratch notes) - not part of the repo
 docs/
+
+# What the AI evals wrote on their last runs
+evals/.results/
+
+# What the control tests wrote on their last run
+e2e/.results/

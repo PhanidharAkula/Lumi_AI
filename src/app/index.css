@@ -1,253 +1,665 @@
 /*
- * Tailwind v4 entry — utilities + theme only, NO preflight.
+ * Lumi AI design tokens.
  *
- * The app ships its own global reset (in the `base` layer below) so Tailwind's
- * preflight stays off. The reset MUST live in `base` — an unlayered
- * `* { margin:0; padding:0; color; … }` would override layered utilities
- * regardless of specificity, silently killing `p-*`/`text-*`/`tracking-*`.
+ * The whole look comes from a student's desk: white paper, blue-black pen,
+ * pencil for the quiet stuff, a red pen for corrections, and one yellow
+ * highlighter. The highlighter is the only loud thing in the product and it
+ * always means the same thing: this is in your memory. It fades as you forget
+ * and comes back when you review.
  *
- * ───────────────────────────────────────────────────────────────────────────
- *  THE LUMINARIUM - Lumi AI's design language: a celestial atlas for your mind.
+ * At night the same desk: the paper goes the pen's own blue-black, the pen
+ * writes in white, and the highlighter is as bright as it was and means
+ * what it meant. The letters it passes over are written in the pen's dark
+ * ink so they can still be read on it, and the letters past the end of the
+ * stroke stay light (see `.hl`).
  *
- *  Lumi means light. The app is an astronomer's study atelier: warm parchment
- *  pages, midnight-ink plates, gold-leaf stars, engraved hairlines, chart
- *  plates with corner ticks, and mono "instrument" labels. Every class gets
- *  its own procedurally-generated constellation (see shared/components/atlas).
- *
- *  Rules of the house:
- *  · Hairline borders (1px, `border-line`) — never thick black outlines.
- *  · Soft layered shadows (`shadow-plate` / `shadow-float`) — never hard
- *    0 2px 0 #000 offsets.
- *  · Fraunces for display, Schibsted Grotesk for UI, Spline Sans Mono for
- *    overline labels (uppercase, tracked out).
- *  · Gold is precious: tiny ✦ accents, alpha stars, focus rings — not floods.
- *  · Night plates (`bg-night`) are reserved for focus moments: active quiz,
- *    talk, flashcard backs, results.
- * ───────────────────────────────────────────────────────────────────────────
+ * House rules
+ *  - Colors are these solid tokens. No opacity tints, no gradients.
+ *  - Structure comes from alignment and space. Borders and dividers are rare.
+ *  - Sentence case everywhere. No all-caps labels, no labels above headings.
+ *  - One typeface, Host Grotesk, for the interface and for what is studied
+ *    alike. (Cards, questions and answers were in a serif for a while;
+ *    beside everything else it read as another app's text.)
+ *  - Letter-spacing stays at the font's own metrics.
  */
-@layer theme, base, components, utilities;
+/* Only src/ is scanned for class names. Left to detect sources on its own,
+   Tailwind also reads the native app shells and anything else sitting in the
+   project folder, and generates CSS for classes this app never uses. */
+@import "tailwindcss" source(none);
+@source "../";
 
-@import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/utilities.css" layer(utilities);
+/* A phone held sideways: plenty of width and almost no height. Bars give up
+   some of theirs (`short:`) so the page keeps enough to be read. */
+@custom-variant short (@media (max-height: 520px));
+
+@import "@fontsource-variable/host-grotesk/wght.css";
+@import "@fontsource-variable/host-grotesk/wght-italic.css";
 
 @theme {
-  /* ── Surfaces ─────────────────────────────────────────────── */
-  --color-cream: #f3edde; /* parchment — page bg (legacy token name, kept) */
-  --color-vellum: #fbf7ec; /* raised plate surface */
-  --color-night: #171326; /* midnight plate — inverted focus surfaces */
-  --color-night-2: #241e38; /* raised midnight surface */
+  /* Only these colors exist. */
+  --color-*: initial;
+  --color-white: #fff;
+  --color-black: #000;
 
-  /* ── Ink ──────────────────────────────────────────────────── */
-  --color-ink: #1d1b16; /* warm near-black (legacy token name, kept) */
-  --color-muted: #6f6757; /* secondary text (legacy token name, kept) */
-  --color-starlight: #f5eedb; /* text on night surfaces */
-  --color-line: rgb(29 27 22 / 0.14); /* hairline rules on parchment */
-  --color-line-night: rgb(245 238 219 / 0.16); /* hairlines on night */
+  --color-paper: #ffffff;
+  --color-wash: oklch(0.969 0.007 265); /* fills: inputs, hover, quiet panels */
+  --color-rule: oklch(0.912 0.011 265); /* the occasional hairline */
+  --color-ink: oklch(
+    0.262 0.058 265
+  ); /* blue-black pen: text, primary actions */
+  --color-ink-soft: oklch(0.35 0.062 265); /* ink, pressed or hovered */
+  --color-pencil: oklch(0.51 0.03 265); /* secondary text */
+  --color-faint: oklch(0.62 0.022 265); /* placeholders, disabled, not yet */
+  --color-marker: oklch(0.925 0.168 101); /* highlighter: remembered */
+  --color-marker-pale: oklch(0.967 0.072 101); /* highlighter, fading */
+  --color-marker-deep: oklch(0.885 0.176 98); /* highlighter, pressed */
+  /* What is written on the highlighter itself: always the pen's dark ink,
+     whichever way round the page is. */
+  --color-on-marker: oklch(0.262 0.058 265);
+  /* The highlighter drawn over words: the marker's own color, and the pale
+     trace it leaves where what was remembered is fading. By night the trace
+     is a dim gold on the dark paper, with the words on it left light. */
+  --color-stroke: var(--color-marker);
+  --color-stroke-pale: var(--color-marker-pale);
+  --color-stroke-deep: var(--color-marker-deep);
+  --color-red: oklch(0.555 0.205 27); /* red pen: wrong, destructive */
+  --color-red-deep: oklch(0.49 0.19 27);
+  --color-red-wash: oklch(0.958 0.028 27);
+  --color-scrim: oklch(0.262 0.058 265 / 0.42); /* behind dialogs only */
 
-  /* ── Accents ──────────────────────────────────────────────── */
-  --color-sage: #9ac2b9; /* verdigris — brand continuity (legacy name) */
-  --color-verdi: #3f6e66; /* deep verdigris — text-safe accent */
-  --color-gold: #c79a33; /* gold leaf — decorative */
-  --color-gold-deep: #8a6516; /* gold — text-safe on parchment */
-  --color-vermilion: #b23a1d; /* red ink — errors / danger */
-  --color-vermilion-wash: #f7e4da; /* red-ink wash background */
+  --font-sans:
+    "Host Grotesk Variable", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  /* ── Type ─────────────────────────────────────────────────── */
-  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
-  --font-body: "Schibsted Grotesk", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "Spline Sans Mono", "SFMono-Regular", Menlo, monospace;
+  /* Type scale (px): 13 · 15 · 17 · 21 · 28 · 40 */
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.125rem;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.375rem;
+  --text-lead: 1.0625rem;
+  --text-lead--line-height: 1.625rem;
+  --text-title: 1.3125rem;
+  --text-title--line-height: 1.75rem;
+  --text-heading: 1.75rem;
+  --text-heading--line-height: 2.125rem;
+  --text-display: 2.5rem;
+  --text-display--line-height: 2.75rem;
 
-  /* ── Shadows — soft + layered, never hard offsets ─────────── */
-  --shadow-plate:
-    0 1px 0 rgb(29 27 22 / 0.04), 0 14px 36px -22px rgb(29 27 22 / 0.38);
-  --shadow-float:
-    0 2px 6px rgb(29 27 22 / 0.06), 0 24px 48px -24px rgb(29 27 22 / 0.42);
-  --shadow-night: 0 18px 50px -20px rgb(8 6 16 / 0.7);
+  /* Radius follows hierarchy: controls < the study card < sheets. */
+  --radius-control: 0.5rem;
+  --radius-card: 0.875rem;
+  --radius-sheet: 1.125rem;
 
-  /* ── Motion ───────────────────────────────────────────────── */
-  --animate-blink: blink 1s infinite;
-  --animate-thinking-fade: thinking-fade 1.4s infinite;
-  --animate-twinkle: twinkle 3.2s ease-in-out infinite;
-  --animate-orbit: orbit 60s linear infinite;
-  --animate-orbit-slow: orbit 140s linear infinite;
-  --animate-rise: rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-breathe: breathe 5.5s ease-in-out infinite;
-  --animate-shimmer: shimmer 2.8s linear infinite;
+  /* Shadows are for things that really float: the card, menus, dialogs.
+     Their tints are set below (a shadow on dark paper has to be darker). */
+  --shadow-card:
+    0 1px 2px var(--shade-near), 0 10px 28px -10px var(--shade-far);
+  --shadow-pop: 0 2px 8px var(--shade-near), 0 18px 44px -14px var(--shade-pop);
+
+  --ease-stroke: cubic-bezier(0.3, 0.7, 0.2, 1); /* a marker being drawn */
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --animate-caret: caret 1s steps(1) infinite;
+  --animate-appear: appear 160ms ease-out 320ms both;
+  --animate-pulse-dot: pulse-dot 1.2s ease-in-out infinite;
 }
 
-/* Layering - global z-index scale: the order overlays stack at the body level.
-   Plain custom properties (not @theme tokens) so they're always emitted to
-   :root and resolve in z-[var(--z-*)]. Local scoped z-indices (page headers
-   ~z-10/20, dropdown panels/scrims ~z-90-100/999, the dashboard AI dock z-100,
-   card actions z-5) live in their own stacking contexts and don't compete. */
+/* Layers, lowest to highest. */
 :root {
-  --z-overlay: 1000; /* full-screen takeovers: chat, quiz, flashcards, file viewer */
-  --z-talk: 1200; /* talk overlay (its controls/menus stack above this) */
-  --z-tour: 1500; /* first-run onboarding tour (welcome takeover) */
-  --z-loader: 2000; /* global loading veil */
-  --z-modal: 999990; /* floating Modal plates (create class, pickers, sheets) */
-  --z-dialog: 999999; /* ConfirmDialog - top of everything */
+  --z-nav: 20;
+  --z-dialog: 60; /* dialogs, sheets, the file preview */
+  --z-pop: 70; /* menus (may open from inside a dialog) */
+  --z-toast: 80;
+
+  --shade-near: oklch(0.262 0.058 265 / 0.07);
+  --shade-far: oklch(0.262 0.058 265 / 0.18);
+  --shade-pop: oklch(0.262 0.058 265 / 0.26);
 }
 
-@keyframes blink {
-  0%,
-  100% {
-    opacity: 1;
+/*
+ * The dark theme. The same names with other values, so nothing that uses a
+ * token has to know which theme it is in. `data-theme` is set on the page
+ * before anything is drawn (public/theme.js) and kept by src/app/theme.ts.
+ *
+ * Paper stays the lighter of the two surfaces, as it is by day: a card in a
+ * review is still paper lying on the desk, lighter than what is under it.
+ * Wash is the darker ground, and what a field or a hovered row sinks to.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-paper: oklch(0.225 0.032 265);
+  --color-wash: oklch(0.185 0.03 265);
+  --color-rule: oklch(0.32 0.035 265);
+  --color-ink: oklch(0.945 0.012 265);
+  --color-ink-soft: oklch(0.86 0.018 265);
+  --color-pencil: oklch(0.74 0.024 265);
+  --color-faint: oklch(0.56 0.026 265);
+  --color-red: oklch(0.72 0.16 27);
+  --color-red-deep: oklch(0.79 0.13 27);
+  --color-red-wash: oklch(0.3 0.065 27);
+  --color-scrim: oklch(0.1 0.02 265 / 0.62);
+
+  --color-stroke-pale: oklch(0.36 0.065 96);
+
+  --shade-near: oklch(0 0 0 / 0.3);
+  --shade-far: oklch(0 0 0 / 0.5);
+  --shade-pop: oklch(0 0 0 / 0.66);
+}
+
+/*
+ * Four more themes, for accounts on Pro. Each is a palette laid over one
+ * of the two above: `data-palette` names it, and `data-theme` still says
+ * whether the page is light or dark, so everything written for "dark" holds
+ * for a dark palette with nothing repeated. A palette changes the paper, the
+ * ink and the marker, and nothing else: the red pen is the red pen.
+ */
+
+/* Sunset. A cream sheet, navy ink and an orange marker that runs to coral
+   when pressed. */
+:root[data-palette="sunset"] {
+  --color-paper: oklch(0.955 0.013 78);
+  --color-wash: oklch(0.925 0.018 76);
+  --color-rule: oklch(0.868 0.022 74);
+  --color-ink: oklch(0.272 0.046 255);
+  --color-ink-soft: oklch(0.36 0.05 255);
+  --color-pencil: oklch(0.49 0.032 255);
+  --color-faint: oklch(0.61 0.026 255);
+  --color-marker: oklch(0.785 0.158 58);
+  --color-marker-pale: oklch(0.905 0.072 62);
+  --color-marker-deep: oklch(0.7 0.185 32);
+  --color-on-marker: oklch(0.272 0.046 255);
+  --color-scrim: oklch(0.272 0.046 255 / 0.42);
+}
+
+/* Sage. Paper with a breath of green, pine ink and a lime marker. */
+:root[data-palette="sage"] {
+  --color-paper: oklch(0.978 0.012 150);
+  --color-wash: oklch(0.948 0.018 150);
+  --color-rule: oklch(0.89 0.024 150);
+  --color-ink: oklch(0.275 0.05 165);
+  --color-ink-soft: oklch(0.36 0.056 165);
+  --color-pencil: oklch(0.5 0.032 160);
+  --color-faint: oklch(0.62 0.024 160);
+  --color-marker: oklch(0.905 0.175 132);
+  --color-marker-pale: oklch(0.957 0.08 132);
+  --color-marker-deep: oklch(0.86 0.19 134);
+  --color-on-marker: oklch(0.275 0.05 165);
+  --color-scrim: oklch(0.275 0.05 165 / 0.42);
+}
+
+/* Blossom. Paper with a blush in it, plum ink and a pink marker. */
+:root[data-palette="blossom"] {
+  --color-paper: oklch(0.975 0.013 350);
+  --color-wash: oklch(0.945 0.02 350);
+  --color-rule: oklch(0.888 0.026 350);
+  --color-ink: oklch(0.285 0.07 330);
+  --color-ink-soft: oklch(0.37 0.076 330);
+  --color-pencil: oklch(0.5 0.04 335);
+  --color-faint: oklch(0.62 0.03 335);
+  --color-marker: oklch(0.845 0.135 355);
+  --color-marker-pale: oklch(0.94 0.055 355);
+  --color-marker-deep: oklch(0.79 0.16 358);
+  --color-on-marker: oklch(0.285 0.07 330);
+  --color-scrim: oklch(0.285 0.07 330 / 0.42);
+}
+
+/* Midnight. The dark theme in violet, with a marker the colour of ice. */
+:root[data-palette="midnight"] {
+  --color-paper: oklch(0.215 0.048 300);
+  --color-wash: oklch(0.175 0.044 300);
+  --color-rule: oklch(0.32 0.052 300);
+  --color-ink: oklch(0.95 0.014 300);
+  --color-ink-soft: oklch(0.87 0.02 300);
+  --color-pencil: oklch(0.75 0.03 300);
+  --color-faint: oklch(0.57 0.032 300);
+  --color-marker: oklch(0.875 0.115 200);
+  --color-marker-pale: oklch(0.93 0.06 200);
+  --color-marker-deep: oklch(0.82 0.13 205);
+  --color-on-marker: oklch(0.215 0.048 300);
+  --color-stroke-pale: oklch(0.37 0.06 215);
+  --color-scrim: oklch(0.1 0.03 300 / 0.62);
+}
+
+/*
+ * Changing theme: every colour on the page runs from the old to the new
+ * together, in the time a menu takes to open (src/app/theme.ts puts this
+ * class on the page for the length of the change and takes it off again).
+ * Nothing moves.
+ */
+.theme-change *,
+.theme-change *::before,
+.theme-change *::after {
+  transition:
+    background-color 160ms ease-out,
+    border-color 160ms ease-out,
+    fill 160ms ease-out,
+    stroke 160ms ease-out,
+    box-shadow 160ms ease-out !important;
+}
+
+/*
+ * The colour of text is run only where it is set, never where it is
+ * inherited. Text that inherits its colour follows the element it inherits
+ * from, frame by frame, and needs no run of its own. Given one, it started a
+ * new run from each in-between colour its parent passed through, and so did
+ * every level between: a heading eight levels down (the section titles in
+ * Settings take their colour from the page) lagged behind everything else
+ * and was seen to flicker.
+ */
+.theme-change,
+.theme-change
+  :is(
+    [class*="text-ink"],
+    [class*="text-pencil"],
+    [class*="text-faint"],
+    [class*="text-paper"],
+    [class*="text-marker"],
+    [class*="text-on-marker"],
+    [class*="text-red"],
+    [class*="text-rule"],
+    [class*="text-stroke"],
+    [class*="text-wash"],
+    [class*="text-white"],
+    [class*="text-black"]
+  ) {
+  transition:
+    background-color 160ms ease-out,
+    color 160ms ease-out,
+    border-color 160ms ease-out,
+    fill 160ms ease-out,
+    stroke 160ms ease-out,
+    box-shadow 160ms ease-out !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
   }
+}
+
+/*
+ * Surfaces. Every screen sits on paper, the focus screens too (a review, a
+ * practice test: see Focus). Wash is the desk: a panel that something lies
+ * on (the card being reviewed, the pages of a file in its dialog), and the
+ * note at the top of the demo. A soft fill or a hover has to be one step
+ * off whatever it sits on, so both come from the surface rather than from
+ * the control. Mark a wash container `on-wash`, and a paper island inside
+ * one `on-paper`.
+ */
+:root,
+.on-paper {
+  --soft: var(--color-wash);
+  --hover: var(--color-wash);
+}
+
+.on-wash {
+  --soft: var(--color-paper);
+  --hover: var(--color-rule);
+}
+
+@keyframes caret {
   50% {
     opacity: 0;
   }
 }
 
-@keyframes thinking-fade {
-  0%,
-  100% {
+@keyframes appear {
+  from {
     opacity: 0;
   }
-  50% {
-    opacity: 1;
-  }
 }
 
-/* Quiz history score ring — animates the SVG dash-array in from 0 on mount. */
-@keyframes progress {
-  0% {
-    stroke-dasharray: 0 100;
-  }
-}
-
-/* Stars breathing in and out of the dark. */
-@keyframes twinkle {
+@keyframes pulse-dot {
   0%,
   100% {
     opacity: 0.25;
-    transform: scale(0.7);
   }
   50% {
     opacity: 1;
-    transform: scale(1.05);
   }
 }
 
-/* Slow instrument rotation (orbit rings, dashed circles). */
-@keyframes orbit {
-  to {
-    transform: rotate(360deg);
-  }
+/* Dotted notebook paper, as in the owner's portfolio. One sheet of faint
+   dots is pinned to the window behind everything, and the page scrolls over
+   it. Anything that is itself a sheet of paper (a dialog, a menu, the bars
+   of the phone layout) or a filled panel covers the dots where it lies.
+   The sheet is as tall as the window ever gets: on a phone the window grows
+   when the browser's bars slide away, and a sheet cut to the smaller size
+   would leave a strip without dots for a moment. */
+:root {
+  --dots: radial-gradient(circle, rgb(0 0 0 / 0.07) 1px, transparent 1.4px) 0
+    0 / 22px 22px;
+}
+:root[data-theme="dark"] {
+  --dots: radial-gradient(
+      circle,
+      rgb(255 255 255 / 0.05) 1px,
+      transparent 1.4px
+    )
+    0 0 / 22px 22px;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 100vh;
+  height: 100lvh;
+  z-index: -1;
+  background: var(--dots);
+  pointer-events: none;
 }
 
-/* Plate entrance — rise out of the page. */
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Gentle scale breathing (the Lumi star at rest). */
-@keyframes breathe {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.045);
-  }
-}
-
-/* Gold sheen sweep (use on gradient backgrounds sized 200%). */
-@keyframes shimmer {
-  from {
-    background-position: 200% center;
-  }
-  to {
-    background-position: -200% center;
-  }
-}
-
-/* Global reset — identical mechanics to before (base layer so utilities win),
-   re-tuned for the Luminarium: Schibsted Grotesk body, warm ink, calm
-   tracking. `--text-primary-color` is defined in App.css :root. */
 @layer base {
-  /* NOTE: no `color` here — the old reset forced ink onto EVERY element,
-     which broke natural inheritance (children inside ink-filled/night
-     surfaces rendered ink-on-ink). `color` is an inherited property; body
-     sets the ink default (App.css) and tinted containers cascade normally. */
-  * {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-    font-family: var(--font-body);
-    font-weight: 400;
-    letter-spacing: 0.01em;
-    scroll-behavior: smooth;
-    /* Hide scrollbars app-wide — scrolling still works (Firefox + IE/Edge). */
-    scrollbar-width: none;
-    -ms-overflow-style: none;
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background: var(--color-paper);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   button,
+  [role="button"],
   a,
-  label,
-  select,
   summary,
-  [role="button"] {
+  label[for] {
     cursor: pointer;
-    /* Kill the translucent black tap flash mobile WebKit paints on touch
-       (intermittent "black flicker" on tap) - the app supplies its own
-       press/hover/active feedback. */
     -webkit-tap-highlight-color: transparent;
   }
 
+  button:disabled {
+    cursor: default;
+  }
+
+  /* A mark that says something when it is pointed at (a day on a calendar,
+     a column of a chart: see Tooltip) shows the hand too, so that there is a
+     sign it has something to say. */
+  [data-tip] {
+    cursor: pointer;
+  }
+
+  /* No scrollbars are drawn anywhere. Everything still scrolls, by wheel,
+     touch and keyboard. */
+  * {
+    scrollbar-width: none;
+  }
+
+  *::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* No resize grip in the corner of a text box: a box is as tall as its
+     screen made it, and scrolls inside when what is written runs over. */
+  textarea {
+    resize: none;
+  }
+
   ::selection {
-    background: rgb(199 154 51 / 0.35);
+    background: var(--color-marker);
+    color: var(--color-on-marker);
+    -webkit-text-fill-color: var(--color-on-marker);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-gold);
+    outline: 2px solid var(--color-ink);
     outline-offset: 2px;
   }
 
-  /* Input fields never show a focus outline (the gold border + caret indicate
-     focus). Buttons/links keep the :focus-visible ring above for keyboard nav. */
-  input:focus,
+  /* Text fields show focus on their own surface instead of a ring. */
   input:focus-visible,
-  textarea:focus,
-  textarea:focus-visible,
-  select:focus,
-  select:focus-visible {
+  textarea:focus-visible {
     outline: none;
   }
 
-  /* Scrollbars hidden app-wide for WebKit/Blink (Chrome, Safari, Edge).
-     Scrolling still works; the bar just isn't drawn. Firefox/IE are handled by
-     scrollbar-width / -ms-overflow-style on the `*` reset above. */
-  ::-webkit-scrollbar {
-    width: 0;
-    height: 0;
-    display: none;
+  ::placeholder {
+    color: var(--color-faint);
+    opacity: 1;
+  }
+
+  /* 16px inputs on touch screens stop iOS from zooming the page on focus,
+     without disabling pinch-zoom for everyone. This only reaches a field with
+     no size class of its own: any text-size utility outranks the base layer.
+     Fields that set a size use `text-field` (below) for the same reason. */
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+      font-size: 1rem;
+    }
   }
 }
 
-/* Reduced motion — kill the ambient celestial loops and smooth scrolling for
-   users who ask for it. framer-motion transforms are handled separately by
-   <MotionConfig reducedMotion="user"> in App.tsx; functional indicators
-   (.spinner, typing dots) intentionally keep animating — they convey state.
-   UNLAYERED on purpose: must beat the layered `animate-*` utilities. */
-@media (prefers-reduced-motion: reduce) {
-  * {
-    scroll-behavior: auto;
+/*
+ * The sides of the screen an iPhone covers when it is held sideways: the
+ * notch or Dynamic Island on one side, the rounded corners on the other. The
+ * page asks to draw edge to edge (`viewport-fit=cover`, so the tab bar and
+ * sheets can reach the bottom of the screen), which means it must keep its
+ * own content out of those strips. On every other screen these are zero.
+ * `safe-x` goes on a layout root with no side padding of its own;
+ * `safe-gutter` on one that also carries the page's 1.25rem gutter.
+ */
+@utility safe-x {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+@utility safe-gutter {
+  padding-left: calc(1.25rem + env(safe-area-inset-left));
+  padding-right: calc(1.25rem + env(safe-area-inset-right));
+}
+
+/*
+ * The column every page inside the app is set in. It is the width of the
+ * chat, which fills it from edge to edge. A page that was narrower (Help, and
+ * the first screen of a new account) sat off-centre beside the others, with
+ * a wide empty margin on its right. Text inside a page keeps a shorter
+ * measure of its own where it needs one.
+ */
+@utility page-column {
+  width: 100%;
+  max-width: var(--container-3xl);
+}
+
+/*
+ * Text inside a form field: body size, except on touch screens. An iPhone
+ * zooms the whole page in when the focused field's text is under 16px, and
+ * leaves it zoomed. Use this on a field instead of `text-body`.
+ */
+@utility text-field {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+
+  @media (pointer: coarse) {
+    font-size: 1rem;
   }
-  .animate-twinkle,
-  .animate-orbit,
-  .animate-orbit-slow,
-  .animate-breathe,
-  .animate-shimmer,
-  .animate-rise {
+}
+
+/*
+ * The highlight.
+ *
+ * An inline marker stroke behind text. `--hl` is the share drawn in full
+ * marker (remembered), `--hl-soft` the share reached by the pale stroke
+ * (fading). The stroke is a band a little taller than the letters, so tight
+ * headlines can stack without one line's stroke covering the next line's
+ * descenders. When text wraps, every line gets its own stroke and padding.
+ */
+@property --hl {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --hl-soft {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+/* The marker's color, as a property so that a change of it can be eased.
+   (`.hl` sets it from the palette; the value here only has to be a color.) */
+@property --hl-ink {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: oklch(0.925 0.168 101);
+}
+
+.hl {
+  --hl-h: 1.16em; /* band height; headlines with tight leading lower it */
+  --hl-ink: var(--color-stroke);
+  background-image:
+    linear-gradient(var(--hl-ink), var(--hl-ink)),
+    linear-gradient(var(--color-stroke-pale), var(--color-stroke-pale));
+  background-repeat: no-repeat;
+  background-position: 0 52%;
+  background-size:
+    calc(var(--hl) * 100%) var(--hl-h),
+    calc(max(var(--hl), var(--hl-soft)) * 100%) var(--hl-h);
+  padding: 0 0.2em;
+  margin: 0 -0.2em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition:
+    --hl 560ms var(--ease-stroke),
+    --hl-soft 560ms var(--ease-stroke),
+    --hl-ink 100ms;
+}
+
+/*
+ * The highlight at night. The stroke is as bright as by day, so the letters
+ * on it cannot stay light. They are painted by a third layer, clipped to the
+ * letters themselves: the pen's dark ink as far as the stroke reaches and
+ * the text's own color past it. It shares `--hl` with the stroke, so the
+ * change of color sits exactly at the stroke's end, on every line of a name
+ * that wraps, and travels with the stroke while it is drawn.
+ */
+:root[data-theme="dark"] .hl {
+  background-image:
+    linear-gradient(
+      to right,
+      var(--color-on-marker) calc(var(--hl) * 100%),
+      currentColor 0
+    ),
+    linear-gradient(var(--hl-ink), var(--hl-ink)),
+    linear-gradient(var(--color-stroke-pale), var(--color-stroke-pale));
+  background-position:
+    0 0,
+    0 52%,
+    0 52%;
+  background-size:
+    100% 100%,
+    calc(var(--hl) * 100%) var(--hl-h),
+    calc(max(var(--hl), var(--hl-soft)) * 100%) var(--hl-h);
+  -webkit-background-clip: text, border-box, border-box;
+  background-clip: text, border-box, border-box;
+  -webkit-text-fill-color: transparent;
+}
+
+/* A highlight inside something that can be pressed (the logo, a class in a
+   list, a card's question) gets the marker over it once more under the
+   pointer. Only where there is a pointer that hovers: on a touch screen the
+   last thing tapped would stay darker. */
+@media (hover: hover) {
+  :is(a, button, [role="button"]):hover .hl:not(.hl-still) {
+    --hl-ink: var(--color-stroke-deep);
+  }
+}
+
+/* Reading text (an answer, a card, a question): the interface's typeface, a
+   size up from body. */
+.read {
+  font-size: var(--text-lead);
+  line-height: var(--text-lead--line-height);
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hl {
+    transition: none;
+  }
+
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* The moment an account becomes Pro (see ProWelcome): the marker's strokes
+   are thrown up from one point, hang, and fall, in two waves, with a few
+   dots of ink. Each piece has its own
+   direction, height, fall and turn. Nothing loops, and with reduced motion
+   there is none of it. */
+@keyframes pro-piece {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--turn)) scale(0.2);
+  }
+  10% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy)))
+      rotate(calc(var(--turn) + var(--spin) * 0.6)) scale(1);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.9, 0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(
+        calc(-50% + var(--dx) * 1.18),
+        calc(-50% + var(--dy) + var(--fall))
+      )
+      rotate(calc(var(--turn) + var(--spin))) scale(0.9);
+  }
+}
+.pro-burst-piece {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  border-radius: 0.2rem;
+  opacity: 0;
+  animation: pro-piece 1900ms cubic-bezier(0.12, 0.8, 0.3, 1) both;
+}
+/* The badge by the app's name lands with a small bounce at the same time. */
+@keyframes pro-badge {
+  0% {
+    transform: scale(0.4);
+  }
+  55% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.pro-badge-lands {
+  animation: pro-badge 600ms cubic-bezier(0.2, 0.9, 0.3, 1.2) 250ms both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pro-badge-lands {
     animation: none;
   }
 }

@@ -1,20 +1,15 @@
 import { useEffect, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import { motion, type Variants } from "framer-motion";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@shared/lib/supabaseClient";
-import {
-  Constellation,
-  LumiStar,
-  CornerTicks,
-  UI,
-  btnClass,
-} from "@shared/components/atlas";
-import { BackButton } from "@shared/components/controls";
-import { fadeRise, pressLift } from "@shared/motion";
 import { usePageMeta } from "@shared/hooks/usePageMeta";
+import { rememberReturn } from "@data/returnTo";
+import { Button } from "@ui/Button";
+import { ThemeToggle } from "@ui/ThemeToggle";
+import { Wordmark } from "@ui/Wordmark";
 
+/** Google's mark, in Google's colors, as their sign-in guidelines require. */
 const GoogleG = () => (
-  <svg viewBox="0 0 48 48" width="19" height="19" aria-hidden="true">
+  <svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true">
     <path
       fill="#EA4335"
       d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
@@ -34,192 +29,106 @@ const GoogleG = () => (
   </svg>
 );
 
-const Login = () => {
+export default function Login() {
   usePageMeta({ title: "Sign in - Lumi AI", path: "/login" });
+  const navigate = useNavigate();
+  const location = useLocation();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const navigate = useNavigate();
+
+  // Where the person was headed before they were asked to sign in. Kept across
+  // the round trip to Google, which reloads the page.
+  const from = (location.state as { from?: string } | null)?.from;
+  useEffect(() => rememberReturn(from), [from]);
 
   useEffect(() => {
-    const { data: authListener } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        if (event === "SIGNED_IN" && session) {
-          navigate("/dashboard");
-        }
-      }
-    );
-    return () => {
-      authListener?.subscription?.unsubscribe();
-    };
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_IN" && session) navigate("/today");
+    });
+    return () => data.subscription.unsubscribe();
   }, [navigate]);
 
-  const handleGoogleSignIn = async () => {
+  const signIn = async () => {
     setError(null);
     setLoading(true);
-
     try {
-      const { error } = await supabase.auth.signInWithOAuth({
+      const { error: failed } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          // Send OAuth callbacks to the dedicated callback route where
-          // we exchange the URL params for a session and then redirect
-          // to the dashboard. This ensures new-user signups are handled
-          // correctly. (Region is captured after login via set_my_region;
-          // OAuth signup metadata can't reliably carry custom fields.)
           redirectTo: `${window.location.origin}/auth/callback`,
-          queryParams: {
-            access_type: "offline",
-            // No prompt parameter = consent screen only shown on first login
-          },
+          queryParams: { access_type: "offline" },
         },
       });
-      if (error) throw error;
-    } catch (err) {
-      setError("We couldn't start Google sign in. Please try again.");
+      if (failed) throw failed;
+    } catch {
+      setError("Couldn't reach Google. Check your connection and try again.");
       setLoading(false);
     }
   };
 
-  // Animations - children use the shared fadeRise; the container also fades
-  // itself so the backdrop constellations arrive with the page.
-  const containerVariants: Variants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: { delayChildren: 0.15, staggerChildren: 0.12 },
-    },
-  };
-
-  const itemVariants = fadeRise;
-
-  const itemBackVariants: Variants = {
-    hidden: { opacity: 0, y: 16 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { type: "spring", stiffness: 100, damping: 14 },
-    },
-  };
-
   return (
-    <motion.div
-      className="relative flex min-h-dvh w-full flex-col items-center justify-center overflow-hidden px-6 py-15 max-md:px-5 max-md:py-10 max-[480px]:px-3.75 [@media(max-height:700px)]:justify-start [@media(max-height:700px)]:overflow-y-auto [@media(max-height:700px)]:pt-20"
-      initial="hidden"
-      animate="visible"
-      variants={containerVariants}
-    >
-      {/* Faint sky behind the entrance. */}
-      <div
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-        aria-hidden="true"
-      >
-        <Constellation
-          name="observatory entrance"
-          size={520}
-          twinkle
-          className="absolute -right-28 -top-20 text-ink/13 max-md:-right-16 max-md:-top-12 max-md:h-64 max-md:w-64 max-[420px]:h-56 max-[420px]:w-56"
-        />
-        <Constellation
-          name="lumi at night"
-          size={380}
-          twinkle
-          className="absolute -bottom-24 -left-20 text-ink/10 max-md:-bottom-12 max-md:-left-14 max-md:h-56 max-md:w-56 max-[420px]:h-48 max-[420px]:w-48"
-        />
-      </div>
-
-      <BackButton
-        className="absolute left-7 top-7 z-20 max-md:left-5 max-md:top-5"
-        onClick={() => navigate("/")}
-        variants={itemBackVariants}
-        label="Back to home"
-      />
-
-      <motion.div
-        className={`${UI.plate} z-10 flex w-full max-w-110 flex-col items-center px-10 py-12 text-center max-[480px]:px-6 max-[480px]:py-9`}
-        variants={itemVariants}
-      >
-        <CornerTicks />
-
-        <motion.div variants={itemVariants} className="text-ink/40">
-          <LumiStar size={64} orbit breathe />
-        </motion.div>
-
-        <motion.p className={`mt-6 ${UI.overline}`} variants={itemVariants}>
-          Observatory entrance
-        </motion.p>
-
-        <motion.h1
-          className="mt-3 font-display text-[32px] font-semibold leading-[1.15] tracking-[-0.01em] text-ink max-[480px]:text-[27px]"
-          variants={itemVariants}
+    <div className="safe-gutter mx-auto flex min-h-dvh w-full max-w-290 flex-col lg:px-12">
+      <header className="flex h-20 items-center justify-between">
+        <Link
+          to="/"
+          aria-label="Lumi AI, home"
+          className="flex h-11 items-center"
         >
-          Welcome back to{" "}
-          <em className="[font-variation-settings:'SOFT'_60,'WONK'_1]">
-            your sky
-          </em>
-        </motion.h1>
+          <Wordmark />
+        </Link>
+        <ThemeToggle />
+      </header>
 
-        <motion.p
-          className="mt-3 max-w-80 text-[14.5px] leading-[1.65] text-muted"
-          variants={itemVariants}
-        >
-          Sign in to keep charting - your classes, conversations, and
-          constellations are right where you left them.
-        </motion.p>
+      <main className="flex flex-1 flex-col justify-center pb-24">
+        <div className="w-full max-w-md">
+          <h1 className="text-heading font-bold lg:text-display">Sign in</h1>
+          <p className="mt-3 text-lead text-pencil">
+            Lumi uses your Google account, so there's no new password. First
+            time here? The same button creates your account.
+          </p>
 
-        {error && (
-          <motion.div
-            className="mt-5 w-full rounded-lg border border-solid border-vermilion/30 bg-vermilion-wash px-4 py-3 text-center text-[13.5px] font-medium text-vermilion"
-            variants={itemVariants}
-          >
-            {error}
-          </motion.div>
-        )}
+          {error && (
+            <p role="alert" className="mt-6 text-body text-red">
+              {error}
+            </p>
+          )}
 
-        {/* bg-white is a deliberate exception to the no-white-fills rule: the
-            Google brand affordance reads best on a true white field. */}
-        <motion.button
-          className={`${btnClass("ghost")} mt-7 w-full gap-3 bg-white! py-3.75!`}
-          variants={itemVariants}
-          {...pressLift}
-          onClick={handleGoogleSignIn}
-          disabled={loading}
-        >
-          <GoogleG />
-          {loading ? "Connecting…" : "Continue with Google"}
-        </motion.button>
+          {/* One stack: both buttons take the height and the width of the
+              larger, so pointing at the second lights up the same shape as
+              the first. */}
+          <div className="mt-8 inline-flex flex-col items-stretch gap-2">
+            <Button
+              size="lg"
+              variant="soft"
+              icon={<GoogleG />}
+              loading={loading}
+              onClick={signIn}
+            >
+              Continue with Google
+            </Button>
+            <Button size="lg" variant="quiet" to="/demo">
+              Look around the demo instead
+            </Button>
+          </div>
+        </div>
+      </main>
 
-        <motion.p
-          className={`mt-5 ${UI.overlineMuted}`}
-          variants={itemVariants}
-        >
-          Secure Google OAuth
-        </motion.p>
-      </motion.div>
-
-      <motion.div
-        className="z-10 mt-7 flex items-center gap-4 text-[11px]"
-        variants={itemVariants}
-      >
+      <footer className="flex gap-6 pb-7 text-body text-pencil">
         <Link
           to="/privacy"
           state={{ from: "/login" }}
-          className="font-mono uppercase tracking-[0.16em] text-muted no-underline transition-colors hover:text-gold-deep"
+          className="inline-flex h-11 items-center hover:text-ink"
         >
           Privacy
         </Link>
-        <span className="text-gold" aria-hidden="true">
-          ✦
-        </span>
         <Link
           to="/terms"
           state={{ from: "/login" }}
-          className="font-mono uppercase tracking-[0.16em] text-muted no-underline transition-colors hover:text-gold-deep"
+          className="inline-flex h-11 items-center hover:text-ink"
         >
           Terms
         </Link>
-      </motion.div>
-    </motion.div>
+      </footer>
+    </div>
   );
-};
-
-export default Login;
+}

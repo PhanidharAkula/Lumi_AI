@@ -1,47 +1,66 @@
 import type { ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { UI } from "@shared/components/atlas";
-import { BackButton } from "@shared/components/controls";
+import { Link, useLocation } from "react-router-dom";
+import { CaretLeft } from "@phosphor-icons/react";
+import { Wordmark } from "@ui/Wordmark";
 
-// Shared chrome for the public /privacy and /terms pages: the centered content
-// column, the kit back button, and the prose typography (styled from one
-// place via descendant arbitrary-variants so every h1/h2/p/ul/li/a matches the
-// Luminarium's editorial register).
+// Typography for the legal pages, set from one place because the content is
+// plain headings, paragraphs and lists.
 const PROSE = [
-  "[&_h1]:font-display [&_h1]:text-[36px] [&_h1]:font-semibold [&_h1]:tracking-[-0.01em] [&_h1]:mb-2 [&_h1]:cursor-default",
-  "[&_h2]:font-display [&_h2]:text-[21px] [&_h2]:font-semibold [&_h2]:mt-9 [&_h2]:mb-2.5 [&_h2]:cursor-default",
-  "[&_p]:leading-[1.75] [&_p]:mb-3.5 [&_p]:text-ink/90 [&_p]:text-[15px] [&_p]:cursor-default",
-  "[&_ul]:mt-1.5 [&_ul]:mb-4 [&_ul]:ml-5.5 [&_ul]:leading-[1.75] [&_ul]:text-[15px]",
-  "[&_li]:mb-2",
-  "[&_a]:text-gold-deep [&_a]:underline [&_a]:decoration-gold/40 [&_a]:underline-offset-2 [&_a]:cursor-pointer hover:[&_a]:decoration-gold-deep",
+  "[&_h1]:text-heading [&_h1]:font-bold lg:[&_h1]:text-display [&_h1]:mb-2",
+  "[&_h2]:text-title [&_h2]:font-bold",
+  "[&_p]:mb-4 [&_p]:text-lead [&_p]:text-ink",
+  "[&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:text-lead [&_li]:mb-2 [&_li::marker]:text-pencil",
+  "[&_a]:underline [&_a]:decoration-rule [&_a]:decoration-2 [&_a]:underline-offset-3 hover:[&_a]:decoration-ink",
   "[&_strong]:font-semibold",
-  // Small phones (iPhone SE etc.): ease the display h1 down so it doesn't crowd
-  // the narrow column - matches the Support page's 36 -> 28 step.
-  "max-[600px]:[&_h1]:text-[28px]",
 ].join(" ");
 
-const LegalLayout = ({ children }: { children: ReactNode }) => {
-  const navigate = useNavigate();
+/**
+ * One part of a legal page: its heading in the left margin and what it says
+ * beside it. The page is as wide as the app, and this is how it uses the
+ * width: a long page can be scanned by its headings, and the text keeps a
+ * line length that can be read. On a narrow screen the heading stands above.
+ */
+export function LegalSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="grid gap-x-12 gap-y-2 border-t border-rule py-8 lg:grid-cols-[18rem_minmax(0,1fr)]">
+      <h2>{title}</h2>
+      <div className="max-w-3xl [&>:last-child]:mb-0">{children}</div>
+    </section>
+  );
+}
+
+/** Shared frame for the public Privacy and Terms pages. */
+export default function LegalLayout({ children }: { children: ReactNode }) {
   const location = useLocation();
-  // Return to whichever page opened this one (passed via Link state); fall back
-  // to home for a direct visit - e.g. a pasted URL or Google OAuth review.
+  // Go back to whichever page linked here; a direct visit goes home.
   const from = (location.state as { from?: string } | null)?.from ?? "/";
   return (
-    <div className="flex min-h-dvh w-full justify-center px-5 py-5 max-[480px]:px-3.75">
-      <div className="w-full max-w-190 cursor-default max-[480px]:px-1">
-        <BackButton
-          className="mb-5"
-          onClick={() => navigate(from)}
-          label={from === "/login" ? "Back to sign in" : "Back to home"}
-        />
-
-        <p className={`${UI.overline} mb-3`}>Lumi AI · Records</p>
-        <div className={`${UI.rule} mb-8`} />
-
+    <div className="safe-gutter mx-auto w-full max-w-290 pb-24 lg:px-12">
+      <header className="flex h-20 items-center">
+        <Link
+          to="/"
+          aria-label="Lumi AI, home"
+          className="flex h-11 items-center"
+        >
+          <Wordmark />
+        </Link>
+      </header>
+      <main className="pt-4">
+        <Link
+          to={from}
+          className="-ml-1 mb-6 inline-flex h-8 items-center gap-1 pointer-coarse:h-11 text-body text-pencil transition-colors duration-100 hover:text-ink"
+        >
+          <CaretLeft size={16} />
+          {from === "/login" ? "Sign in" : "Home"}
+        </Link>
         <div className={PROSE}>{children}</div>
-      </div>
+      </main>
     </div>
   );
-};
-
-export default LegalLayout;
+}

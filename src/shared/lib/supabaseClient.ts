@@ -1,58 +1,18 @@
 import { createClient } from "@supabase/supabase-js";
-import type { Session } from "@supabase/supabase-js";
+import type { Session, SupabaseClient, User } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
+import { isDemo } from "@data/demo/mode";
+import { createDemoClient, demoSession } from "@data/demo/client";
+import { guardedFetch } from "./guardedFetch";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 if (!supabaseUrl || !supabaseAnonKey) {
-  console.error("Missing Supabase environment variables! Check your .env file.");
-}
-
-// ── Per-request timeout ──────────────────────────────────────────────────────
-// Without one, a stalled connection - typically the first auth/refresh/query
-// round-trip on a cold mobile tab reopened with an expired token - produces a
-// fetch that never resolves OR rejects. The awaiting screen's `finally` then
-// never runs and its full-screen loader ("Charting...", "Charting your sky")
-// sticks until a manual page refresh. A hard timeout converts that hang into a
-// normal rejection, which every screen's existing catch/finally already handles.
-// Auth wraps an aborted request as a RETRYABLE network error, so the session is
-// kept (never signed out) and the SDK refreshes/retries on its own.
-const REQUEST_TIMEOUT_MS = 20000;
-// Storage transfers (uploads/downloads) need far more headroom than a query and
-// don't gate any loader, so give them a generous ceiling instead of cutting off.
-const TRANSFER_TIMEOUT_MS = 300000;
-
-function requestUrl(input: RequestInfo | URL): string {
-  if (typeof input === "string") return input;
-  if (input instanceof URL) return input.href;
-  return input.url;
-}
-
-// AbortController + setTimeout (not AbortSignal.timeout/any) for universal mobile
-// support. Forwards any upstream signal so callers can still cancel early.
-const fetchWithTimeout: typeof fetch = (input, init) => {
-  const ms = requestUrl(input).includes("/storage/v1/")
-    ? TRANSFER_TIMEOUT_MS
-    : REQUEST_TIMEOUT_MS;
-  const controller = new AbortController();
-  const timer = setTimeout(() => {
-    controller.abort(new DOMException("Request timed out", "TimeoutError"));
-  }, ms);
-  const upstream = init?.signal;
-  if (upstream) {
-    if (upstream.aborted) controller.abort(upstream.reason);
-    else
-      upstream.addEventListener(
-        "abort",
-        () => controller.abort(upstream.reason),
-        { once: true }
-      );
-  }
-  return fetch(input, { ...init, signal: controller.signal }).finally(() =>
-    clearTimeout(timer)
+  console.error(
+    "Missing Supabase environment variables! Check your .env file."
   );
-};
+}
 
 /**
  * An AbortSignal that aborts after `ms`. Use to bound a specific query tighter
@@ -66,13 +26,69 @@ export function timeoutSignal(ms: number): AbortSignal {
   return controller.signal;
 }
 
-export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    persistSession: true,
-    storage: localStorage,
-  },
-  global: { fetch: fetchWithTimeout },
-});
+let real: SupabaseClient<Database> | null = null;
+let sample: SupabaseClient<Database> | null = null;
+
+/** The client for the real project. Made the first time it is needed, so a
+ *  visit that opens in the demo and stays there never makes one. */
+function realClient(): SupabaseClient<Database> {
+  return (real ??= createClient<Database>(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: true,
+      storage: localStorage,
+    },
+    global: {
+      // Time limits on every request, and nothing asked for as nobody
+      // while someone is signed in (see guardedFetch.ts).
+      fetch: guardedFetch({
+        publicKey: supabaseAnonKey,
+        signedIn: () => keptSession() !== null,
+      }),
+    },
+  }));
+}
+
+/** The stand-in that answers from sample data held in this tab. */
+function sampleClient(): SupabaseClient<Database> {
+  return (sample ??= createDemoClient() as unknown as SupabaseClient<Database>);
+}
+
+/**
+ * The data client. Which one answers is decided each time it is used: the
+ * sample data while the demo is on, the real project otherwise. In the demo
+ * nothing reaches the database.
+ *
+ * It used to be chosen once, as the page loaded, which is why starting or
+ * leaving the demo had to load the page again. Everything that uses it asks
+ * for `supabase.something` at the moment of use, so the choice can be made
+ * there.
+ */
+export const supabase: SupabaseClient<Database> = new Proxy(
+  {} as SupabaseClient<Database>,
+  {
+    get(_target, property) {
+      const client = isDemo() ? sampleClient() : realClient();
+      const value = Reflect.get(client, property, client);
+      return typeof value === "function" ? value.bind(client) : value;
+    },
+  }
+);
+
+// Outside the demo the real client is made straight away, as it always was:
+// it is what notices a sign-in coming back from Google in the address.
+if (!isDemo()) realClient();
+
+/**
+ * The signed-in user, from the session the SDK already holds. `auth.getUser()`
+ * asks the server every time, which puts a network round trip in front of each
+ * load and save for an answer the browser already has. The server still decides
+ * what a request may touch (row-level security), so the id is all that is
+ * needed here.
+ */
+export async function currentUser(): Promise<User | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user ?? null;
+}
 
 // The SDK persists the session as plain JSON under this key (it computes the
 // same `sb-<project-ref>-auth-token` from the URL's first hostname segment).
@@ -85,6 +101,19 @@ const AUTH_STORAGE_KEY = (() => {
 })();
 
 /**
+ * Take the session off this browser without asking the server. For a sign-out
+ * the server could not be told about: the SDK keeps the session in that case,
+ * and the next refresh would open the account again.
+ */
+export function forgetStoredSession(): void {
+  try {
+    if (AUTH_STORAGE_KEY) localStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch {
+    /* storage blocked: nothing was kept */
+  }
+}
+
+/**
  * Read the persisted session straight from localStorage, synchronously.
  *
  * Used to SEED the app's auth state at boot so first paint reflects the real
@@ -95,6 +124,12 @@ const AUTH_STORAGE_KEY = (() => {
  * this, and every request is authorized server-side (RLS) regardless of the seed.
  */
 export function readStoredSession(): Session | null {
+  if (isDemo()) return demoSession as unknown as Session;
+  return keptSession();
+}
+
+/** The real session this browser holds, demo or not. */
+function keptSession(): Session | null {
   try {
     if (!AUTH_STORAGE_KEY) return null;
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
@@ -106,3 +141,11 @@ export function readStoredSession(): Session | null {
   }
   return null;
 }
+
+/**
+ * The session this page load started with, if there was one. Read here, as
+ * the module loads and before the SDK has done anything, so that a session
+ * the SDK goes on to make (coming back from Google) is never mistaken for
+ * one kept from an earlier visit.
+ */
+export const sessionAtStart: Session | null = readStoredSession();

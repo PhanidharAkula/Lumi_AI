@@ -9,7 +9,17 @@ import prettier from "eslint-config-prettier";
 // (warnings, not errors) so lint runs cleanly across the existing codebase
 // during the incremental TypeScript migration; tighten over time.
 export default tseslint.config(
-  { ignores: ["dist", "node_modules", "public", "*.config.js", "_*.mjs"] },
+  {
+    ignores: [
+      "dist",
+      "node_modules",
+      "public",
+      "android",
+      "ios",
+      "*.config.js",
+      "_*.mjs",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

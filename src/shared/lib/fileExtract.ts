@@ -8,8 +8,9 @@
  * (tags), so the two paths behave identically. Heavy parsers (jszip for
  * docx/pptx, heic2any for HEIC) are dynamically imported, so they only load when
  * a file of that type is actually processed - the initial bundle stays small.
+ * The PDF engine is loaded the same way: only when a PDF is actually read.
  */
-import { extractPdfText, renderPdfToImages } from "./pdf";
+import { sampleText } from "@data/budget";
 
 export interface AIImagePart {
   type: string; // image MIME (png/jpeg/gif/webp)
@@ -28,6 +29,15 @@ export interface ResolvedFile {
 // Generous per-file text cap so one huge file can't swamp the turn (the overall
 // per-turn context is capped again at the call site).
 const MAX_FILE_TEXT = 100000;
+/**
+ * A file's text, within the cap. A longer one is sampled from beginning to
+ * end, never cut off after its first 100,000 characters: cut off, cards and
+ * tests from a 400,000-character reader came from its first third only (13
+ * chapters of 40, measured), a question about a later chapter was answered
+ * "your notes don't mention that", and the screen still said the material
+ * had been sampled.
+ */
+const within = (text: string) => sampleText(text, MAX_FILE_TEXT);
 // Long-edge cap for any image sent to the model. Past ~1568px the API downscales
 // anyway, so sending bigger just wastes payload + tokens.
 const IMG_MAX_DIM = 1568;
@@ -35,17 +45,116 @@ const IMG_MAX_DIM = 1568;
 // Code / text / data extensions that are safe to read as plain text. The model
 // reads source as well as prose, so this list is deliberately broad.
 const TEXT_EXT = new Set([
-  "txt", "text", "md", "markdown", "mdx", "rst", "log", "csv", "tsv", "json",
-  "json5", "jsonl", "ndjson", "ipynb", "xml", "yaml", "yml", "toml", "ini", "cfg",
-  "conf", "config", "env", "properties", "html", "htm", "xhtml", "css", "scss",
-  "sass", "less", "svg", "js", "jsx", "ts", "tsx", "mjs", "cjs", "py", "pyw",
-  "pyi", "rb", "php", "java", "kt", "kts", "scala", "groovy", "c", "h", "cpp",
-  "cc", "cxx", "hpp", "hh", "cs", "go", "rs", "swift", "m", "mm", "dart", "lua",
-  "pl", "pm", "r", "jl", "ex", "exs", "erl", "hrl", "hs", "clj", "cljs", "elm",
-  "sql", "graphql", "gql", "proto", "sol", "vue", "svelte", "astro", "sh",
-  "bash", "zsh", "fish", "ps1", "bat", "cmd", "make", "mk", "cmake", "gradle",
-  "dockerfile", "gitignore", "gitattributes", "editorconfig", "tex", "bib",
-  "asm", "s", "vb", "f", "f90", "pas", "d", "nim", "zig", "v",
+  "txt",
+  "text",
+  "md",
+  "markdown",
+  "mdx",
+  "rst",
+  "log",
+  "csv",
+  "tsv",
+  "json",
+  "json5",
+  "jsonl",
+  "ndjson",
+  "ipynb",
+  "xml",
+  "yaml",
+  "yml",
+  "toml",
+  "ini",
+  "cfg",
+  "conf",
+  "config",
+  "env",
+  "properties",
+  "html",
+  "htm",
+  "xhtml",
+  "css",
+  "scss",
+  "sass",
+  "less",
+  "svg",
+  "js",
+  "jsx",
+  "ts",
+  "tsx",
+  "mjs",
+  "cjs",
+  "py",
+  "pyw",
+  "pyi",
+  "rb",
+  "php",
+  "java",
+  "kt",
+  "kts",
+  "scala",
+  "groovy",
+  "c",
+  "h",
+  "cpp",
+  "cc",
+  "cxx",
+  "hpp",
+  "hh",
+  "cs",
+  "go",
+  "rs",
+  "swift",
+  "m",
+  "mm",
+  "dart",
+  "lua",
+  "pl",
+  "pm",
+  "r",
+  "jl",
+  "ex",
+  "exs",
+  "erl",
+  "hrl",
+  "hs",
+  "clj",
+  "cljs",
+  "elm",
+  "sql",
+  "graphql",
+  "gql",
+  "proto",
+  "sol",
+  "vue",
+  "svelte",
+  "astro",
+  "sh",
+  "bash",
+  "zsh",
+  "fish",
+  "ps1",
+  "bat",
+  "cmd",
+  "make",
+  "mk",
+  "cmake",
+  "gradle",
+  "dockerfile",
+  "gitignore",
+  "gitattributes",
+  "editorconfig",
+  "tex",
+  "bib",
+  "asm",
+  "s",
+  "vb",
+  "f",
+  "f90",
+  "pas",
+  "d",
+  "nim",
+  "zig",
+  "v",
 ]);
 
 // Image extensions the browser/canvas can decode and re-encode for the API.
@@ -54,7 +163,17 @@ const RASTER_IMG_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|avif)$/i;
 // Extensions resolveFileForAI() turns into vision images (raster + iPhone HEIC).
 // SVG is intentionally absent: it's XML, read by the text path (it's in TEXT_EXT).
 const IMAGE_EXT = new Set([
-  "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "avif", "heic", "heif",
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "bmp",
+  "tif",
+  "tiff",
+  "avif",
+  "heic",
+  "heif",
 ]);
 // Document formats with dedicated text extractors.
 const DOC_EXT = new Set(["pdf", "docx", "pptx"]);
@@ -137,7 +256,10 @@ async function imageToDataUrl(
 // enough for study Q&A without pulling a heavy formatter.
 function ooxmlToText(xml: string, paraTag: string, textTag: string): string {
   const out: string[] = [];
-  const runRe = new RegExp(`<${textTag}(?:\\s[^>]*)?>([\\s\\S]*?)</${textTag}>`, "g");
+  const runRe = new RegExp(
+    `<${textTag}(?:\\s[^>]*)?>([\\s\\S]*?)</${textTag}>`,
+    "g"
+  );
   for (const para of xml.split(new RegExp(`</${paraTag}>`))) {
     let m: RegExpExecArray | null;
     let line = "";
@@ -165,7 +287,7 @@ async function extractDocx(blob: Blob): Promise<string> {
     if (!doc) return "";
     let xml = await doc.async("string");
     xml = xml.replace(/<w:tab\b[^>]*\/?>/g, "\t");
-    return ooxmlToText(xml, "w:p", "w:t").slice(0, MAX_FILE_TEXT);
+    return within(ooxmlToText(xml, "w:p", "w:t"));
   } catch (e) {
     console.warn("docx extract failed:", e);
     return "";
@@ -188,7 +310,7 @@ async function extractPptx(blob: Blob): Promise<string> {
       const text = ooxmlToText(xml, "a:p", "a:t").trim();
       if (text) parts.push(`--- Slide ${i + 1} ---\n${text}`);
     }
-    return parts.join("\n\n").slice(0, MAX_FILE_TEXT);
+    return within(parts.join("\n\n"));
   } catch (e) {
     console.warn("pptx extract failed:", e);
     return "";
@@ -209,7 +331,7 @@ function looksLikeText(s: string): boolean {
   let bad = 0;
   for (let i = 0; i < sample.length; i++) {
     const c = sample.charCodeAt(i);
-    if ((c < 9 || (c > 13 && c < 32)) || c === 0xfffd) bad++;
+    if (c < 9 || (c > 13 && c < 32) || c === 0xfffd) bad++;
   }
   return bad / sample.length < 0.1;
 }
@@ -229,7 +351,10 @@ export async function resolveFileForAI(
 
   try {
     // --- Web-native images -> vision ---
-    if (/^image\/(png|jpeg|gif|webp)$/.test(mime) || /^(png|jpe?g|gif|webp)$/.test(ext)) {
+    if (
+      /^image\/(png|jpeg|gif|webp)$/.test(mime) ||
+      /^(png|jpe?g|gif|webp)$/.test(ext)
+    ) {
       const type =
         mime === "image/png" || ext === "png"
           ? "image/png"
@@ -250,7 +375,12 @@ export async function resolveFileForAI(
     }
 
     // --- HEIC/HEIF (iPhone) -> JPEG -> vision ---
-    if (mime.includes("heic") || mime.includes("heif") || ext === "heic" || ext === "heif") {
+    if (
+      mime.includes("heic") ||
+      mime.includes("heif") ||
+      ext === "heic" ||
+      ext === "heif"
+    ) {
       const asPhoto = (url: string): ResolvedFile => ({
         text: "",
         images: [{ type: "image/jpeg", base64: withType(url, "image/jpeg") }],
@@ -269,7 +399,11 @@ export async function resolveFileForAI(
       }
       try {
         const heic2any = (await import("heic2any")).default as any;
-        const out = await heic2any({ blob, toType: "image/jpeg", quality: 0.85 });
+        const out = await heic2any({
+          blob,
+          toType: "image/jpeg",
+          quality: 0.85,
+        });
         const jpeg = (Array.isArray(out) ? out[0] : out) as Blob;
         const url = await imageToDataUrl(jpeg, "image/jpeg");
         if (url) return asPhoto(url);
@@ -298,6 +432,7 @@ export async function resolveFileForAI(
 
     // --- PDF: text + figures, or page images if scanned ---
     if (mime.includes("pdf") || ext === "pdf") {
+      const { extractPdfText, renderPdfToImages } = await import("./pdf");
       const buf = await blob.arrayBuffer();
       const text = await extractPdfText(buf);
       if (text.trim().length >= 100) {
@@ -307,7 +442,7 @@ export async function resolveFileForAI(
           maxPages: 8,
         });
         return {
-          text: text.slice(0, MAX_FILE_TEXT),
+          text: within(text),
           images,
           note: images.length
             ? `[${images.length} figure page(s) from "${name}" attached below${truncated ? " (more omitted)" : ""}.]`
@@ -347,13 +482,21 @@ export async function resolveFileForAI(
     // --- Text / code / data ---
     if (isTextLike(mime, ext)) {
       const text = await blob.text();
-      return { text: text.slice(0, MAX_FILE_TEXT), images: [], note: "" };
+      // The name says text; the contents have to agree. Something else
+      // saved as notes.txt used to be sent to Lumi as pages of noise.
+      if (text.trim() && !looksLikeText(text)) {
+        return {
+          ...none,
+          note: `[File "${name}" is named as text but does not hold readable text.]`,
+        };
+      }
+      return { text: within(text), images: [], note: "" };
     }
 
     // --- Unknown extension: sniff for text (catches unlabeled code/config) ---
     const maybe = await blob.text().catch(() => "");
     if (maybe && looksLikeText(maybe)) {
-      return { text: maybe.slice(0, MAX_FILE_TEXT), images: [], note: "" };
+      return { text: within(maybe), images: [], note: "" };
     }
 
     return {

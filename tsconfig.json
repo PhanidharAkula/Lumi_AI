@@ -29,8 +29,10 @@
       "@/*": ["./src/*"],
       "@app/*": ["./src/app/*"],
       "@features/*": ["./src/features/*"],
-      "@shared/*": ["./src/shared/*"]
+      "@shared/*": ["./src/shared/*"],
+      "@ui/*": ["./src/ui/*"],
+      "@data/*": ["./src/data/*"]
     }
   },
-  "include": ["src", "api", "vite.config.js"]
+  "include": ["src", "api", "tests", "evals", "vite.config.js", "vitest.config.ts"]
 }

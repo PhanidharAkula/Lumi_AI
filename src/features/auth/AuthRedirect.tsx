@@ -1,173 +1,127 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@shared/lib/supabaseClient";
 import { detectRegion } from "@shared/utils/region";
-import { UI } from "@shared/components/atlas";
-import { useLoadingSignal } from "@shared/lib/loadingSignal";
-import { fadeRise, stagger } from "@shared/motion";
+import { warmStudy } from "@data/queries";
+import { takeReturn } from "@data/returnTo";
+import { adminQuery, settingsQuery } from "@data/settings";
+import { Button } from "@ui/Button";
+import { Spinner } from "@ui/Spinner";
 
-const AuthRedirect = () => {
-  const [error, setError] = useState<string | null>(null);
+/** The longest the first screen is held back for the answers below. */
+const FIRST_SCREEN_WAIT_MS = 2500;
+
+// The profile row can't be written from the browser, so the region goes
+// through a database function that only fills it in when it's empty.
+async function saveRegion() {
+  try {
+    await supabase.rpc("set_my_region", { p_region: detectRegion() });
+  } catch {
+    /* not important enough to stop a sign-in */
+  }
+}
+
+/**
+ * What the first screen needs, asked for all at once: the classes, cards and
+ * schedule it is built from, and whether the app is open to this person (it
+ * is not, to anyone but an admin, during maintenance). Only the second is
+ * waited for, and not for long: with it in hand the first thing drawn is the
+ * right screen, where before it was Today for a moment and then the
+ * maintenance screen.
+ */
+async function firstScreen(client: QueryClient, userId: string) {
+  warmStudy(client, userId);
+  const answers = Promise.allSettled([
+    client.fetchQuery(settingsQuery(true)),
+    client.fetchQuery(adminQuery(userId)),
+  ]);
+  await Promise.race([
+    answers,
+    new Promise((done) => setTimeout(done, FIRST_SCREEN_WAIT_MS)),
+  ]);
+}
+
+/**
+ * Lands here after Google. The tokens in the address become a session, then
+ * it moves on: back to the page that asked for the sign-in, or to Today.
+ * Shows a way back if anything goes wrong.
+ */
+export default function AuthRedirect() {
   const navigate = useNavigate();
-
-  // While exchanging the OAuth session, keep the one persistent loader up
-  // ("Signing you in") instead of rendering a second centered spinner - so it
-  // stays in the same place right through to the dashboard's "Charting your sky"
-  // (the spinner swap was what made it jump/reload between the two labels).
-  useLoadingSignal(!error, "Signing you in");
-
-  // Persist the browser-detected region. A direct profiles update is blocked by
-  // RLS, so we go through the set_my_region() SECURITY DEFINER RPC, which only
-  // fills region when it's still empty/Unknown (safe to call on every login).
-  const updateUserRegion = async () => {
-    try {
-      await supabase.rpc("set_my_region", { p_region: detectRegion() });
-    } catch (e) {
-      console.log("Could not update region:", e);
-      // Don't throw - region update is not critical
-    }
-  };
+  const client = useQueryClient();
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    const handleAuthRedirect = async () => {
+    let cancelled = false;
+    // Read first: the SDK takes the tokens out of the address once it has
+    // used them.
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const query = new URLSearchParams(window.location.search);
+
+    void (async () => {
       try {
-        const hash = window.location.hash;
+        if (query.get("error") || hash.get("error")) throw new Error("denied");
 
-        // Prefer SDK helper when available. getSessionFromUrl isn't in the
-        // current supabase-js types, so feature-detect it via an untyped view.
-        const authAny = supabase.auth as unknown as {
-          getSessionFromUrl?: (opts: { storeSession: boolean }) => Promise<{
-            data?: { session?: unknown };
-            error?: unknown;
-          }>;
-        };
-        if (typeof authAny.getSessionFromUrl === "function") {
-          const result = await authAny.getSessionFromUrl({
-            storeSession: true,
-          });
-          const session = result?.data?.session;
-          const urlError = result?.error;
+        // The SDK reads the tokens in the address by itself as it starts,
+        // and `getSession` waits for that. This screen used to hand it the
+        // same tokens again, which asked the server who this is a second
+        // time, after the first: one round trip of waiting for nothing.
+        let {
+          data: { session },
+        } = await supabase.auth.getSession();
 
-          if (urlError) throw urlError;
-          if (session) {
-            await updateUserRegion();
-            navigate("/dashboard");
-            return;
-          }
-        }
-
-        // Fallback: parse hash for tokens
-        const trimmedHash = (hash || "").replace(/^#/, "");
-        const params = new URLSearchParams(trimmedHash);
-
-        const searchParams = new URLSearchParams(window.location.search);
-        const errorFromQuery = searchParams.get("error") || params.get("error");
-        const errorDescription = decodeURIComponent(
-          (
-            searchParams.get("error_description") ||
-            params.get("error_description") ||
-            ""
-          ).replace(/\+/g, " ")
-        );
-
-        if (errorFromQuery) {
-          const desc = errorDescription || errorFromQuery;
-          setError(`Authentication error: ${desc}`);
-          console.error(
-            "Auth callback error:",
-            errorFromQuery,
-            errorDescription
-          );
-          return;
-        }
-
-        const access_token = params.get("access_token");
-        const refresh_token = params.get("refresh_token");
-
-        if (access_token) {
-          const { data, error: setErr } = await supabase.auth.setSession({
+        if (!session) {
+          // It could not (its one request failed, say). Once more by hand
+          // with the same tokens, if the address had any.
+          const access_token = hash.get("access_token");
+          const refresh_token = hash.get("refresh_token");
+          if (!access_token || !refresh_token) throw new Error("no session");
+          const { data, error } = await supabase.auth.setSession({
             access_token,
-            refresh_token: refresh_token as string,
+            refresh_token,
           });
-          if (setErr) throw setErr;
-          if (data?.session) {
-            // Update region in profile if not already set
-            await updateUserRegion();
-            navigate("/dashboard");
-            return;
-          }
+          if (error || !data.session) throw error ?? new Error("no session");
+          session = data.session;
         }
+        if (cancelled) return;
 
-        // Poll briefly for session
-        let sessionFound = false;
-        for (let i = 0; i < 8; i++) {
-          const data = await supabase.auth.getSession();
-          const polledSession = data?.data?.session;
-          if (polledSession) {
-            sessionFound = true;
-            // Update region in profile if not already set
-            await updateUserRegion();
-            navigate("/dashboard");
-            break;
-          }
-          await new Promise((r) => setTimeout(r, 250));
-        }
-
-        if (!sessionFound) {
-          setError(
-            "No authentication data found. Check the callback URL or server logs."
-          );
-          setTimeout(() => navigate("/login"), 1200);
-        }
-      } catch (err) {
-        console.error("Authentication error:", err);
-        setError(
-          "We couldn't finish signing you in. Taking you back to sign in..."
-        );
-        setTimeout(() => navigate("/login"), 1800);
+        // Nobody waits for this one. It used to be finished before the
+        // first screen was allowed to start loading.
+        void saveRegion();
+        await firstScreen(client, session.user.id);
+        if (!cancelled) navigate(takeReturn() ?? "/today", { replace: true });
+      } catch {
+        if (!cancelled) setFailed(true);
       }
+    })();
+
+    return () => {
+      cancelled = true;
     };
+  }, [navigate, client]);
 
-    handleAuthRedirect();
-  }, [navigate]);
-
-  // Surface a styled error plate on failure; otherwise render nothing and let
-  // the persistent global loader (above) cover the wait, so it stays in place
-  // through to the dashboard instead of swapping spinners.
-  if (error) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center p-5">
-        <motion.div
-          className={`${UI.plate} flex w-full max-w-105 flex-col items-center gap-3 px-8 py-9 text-center`}
-          initial="hidden"
-          animate="visible"
-          variants={stagger()}
-        >
-          <motion.p className={UI.overline} variants={fadeRise}>
-            Lumi AI
-          </motion.p>
-          <motion.p
-            className="font-display text-[22px] font-semibold text-ink"
-            variants={fadeRise}
-          >
-            Sign-in interrupted
-          </motion.p>
-          <motion.p
-            className="rounded-lg border border-solid border-vermilion/30 bg-vermilion-wash px-4 py-3 text-[13.5px] font-medium leading-[1.6] text-vermilion"
-            variants={fadeRise}
-          >
-            {error}
-          </motion.p>
-          <motion.p className={UI.overlineMuted} variants={fadeRise}>
-            Returning to the entrance…
-          </motion.p>
-        </motion.div>
-      </div>
-    );
-  }
-
-  return null;
-};
-
-export default AuthRedirect;
+  return (
+    <div className="safe-gutter flex min-h-dvh items-center justify-center">
+      {failed ? (
+        <div className="w-full max-w-md">
+          <h1 className="text-heading font-bold">Sign-in didn't finish</h1>
+          <p className="mt-3 text-lead text-pencil">
+            Nothing was changed. This usually means the window was closed or
+            permission wasn't given. Try once more.
+          </p>
+          <div className="mt-7">
+            <Button to="/login" replace>
+              Back to sign in
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <p className="flex items-center gap-3 text-lead text-pencil">
+          <Spinner size={20} />
+          Signing you in
+        </p>
+      )}
+    </div>
+  );
+}

@@ -1,106 +1,86 @@
 import { useState } from "react";
-import { motion } from "framer-motion";
-import { getPlatform, getInAppBrowserName } from "@shared/lib/inAppBrowser";
-import { CornerTicks, LumiStar, UI } from "@shared/components/atlas";
-import { Button } from "@shared/components/controls";
-import { fadeRise, stagger } from "@shared/motion";
+import { Link } from "react-router-dom";
+import { getInAppBrowserName, getPlatform } from "@shared/lib/inAppBrowser";
+import { Button } from "@ui/Button";
+import { Wordmark } from "@ui/Wordmark";
 
-// Shown instead of the sign-in screens when the app is opened inside an
-// embedded in-app browser (LinkedIn, Instagram, etc.), where Google OAuth is
-// blocked. Guides the user out to their real browser, where sign-in works.
-const OpenInBrowser = () => {
+/**
+ * Shown in place of the sign-in screen inside an app's built-in browser
+ * (LinkedIn, Instagram and the like), where Google refuses to sign people in.
+ * Points the way out to a real browser, and to the demo, which works here.
+ */
+export default function OpenInBrowser() {
   const [copied, setCopied] = useState(false);
   const platform = getPlatform();
   const appName = getInAppBrowserName();
-  const url = window.location.href;
+  const url = `${window.location.origin}/login`;
 
-  const handleCopy = async () => {
+  const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
     } catch {
-      // Fallback for browsers without the async clipboard API.
       const input = document.createElement("input");
       input.value = url;
       document.body.appendChild(input);
       input.select();
       document.execCommand("copy");
-      document.body.removeChild(input);
+      input.remove();
     }
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    window.setTimeout(() => setCopied(false), 2000);
   };
 
-  // On Android we can force-open the link in Chrome via an intent URL.
-  const handleOpenChrome = () => {
-    const { host, pathname, search, hash } = window.location;
-    window.location.href = `intent://${host}${pathname}${search}${hash}#Intent;scheme=https;package=com.android.chrome;end`;
+  // Android can hand the link straight to Chrome.
+  const openChrome = () => {
+    window.location.href = `intent://${window.location.host}/login#Intent;scheme=https;package=com.android.chrome;end`;
   };
 
-  const instruction =
+  const how =
     platform === "ios"
-      ? "Tap the ••• or share icon at the top, then choose Open in Safari."
+      ? "Tap the share or ••• button at the top of this screen, then choose Open in Safari."
       : platform === "android"
-        ? "Tap the ⋮ menu, then choose Open in Chrome."
-        : "Open this link in your browser to continue.";
+        ? "Tap the ⋮ menu at the top of this screen, then choose Open in Chrome."
+        : "Copy the link and open it in your usual browser.";
 
   return (
-    <motion.div
-      className="flex min-h-dvh w-full items-center justify-center px-6 py-10"
-      initial="hidden"
-      animate="visible"
-      variants={stagger(0.1, 0.1)}
-    >
-      <motion.div
-        className={`${UI.plate} flex w-full max-w-110 flex-col items-center gap-4 px-9 py-10 text-center max-[480px]:px-6 max-[480px]:py-8`}
-        variants={fadeRise}
-      >
-        <CornerTicks />
-
-        <motion.div variants={fadeRise} className="text-ink/40">
-          <LumiStar size={52} orbit />
-        </motion.div>
-
-        <motion.p className={UI.overline} variants={fadeRise}>
-          Lumi AI
-        </motion.p>
-
-        <motion.h1
-          className="font-display text-[26px] font-semibold leading-tight text-ink max-[480px]:text-[22px]"
-          variants={fadeRise}
+    <div className="safe-gutter mx-auto flex min-h-dvh w-full max-w-290 flex-col lg:px-12">
+      <header className="flex h-20 items-center">
+        <Link
+          to="/"
+          aria-label="Lumi AI, home"
+          className="flex h-11 items-center"
         >
-          Open in your browser
-        </motion.h1>
-
-        <motion.p
-          className="text-[14.5px] leading-[1.65] text-muted"
-          variants={fadeRise}
-        >
-          {appName
-            ? `It looks like you opened Lumi AI inside ${appName}. `
-            : "It looks like you opened Lumi AI inside an in-app browser. "}
-          Google sign-in doesn&rsquo;t work here for security reasons - please
-          open Lumi AI in your browser to continue.
-        </motion.p>
-
-        <motion.div
-          className="w-full rounded-lg border border-solid border-line bg-cream/80 px-4.5 py-3.5 text-[14px] font-medium leading-[1.55] text-ink"
-          variants={fadeRise}
-        >
-          {instruction}
-        </motion.div>
-
-        {platform === "android" && (
-          <Button variants={fadeRise} onClick={handleOpenChrome}>
-            Open in Chrome
-          </Button>
-        )}
-
-        <Button variant="ghost" variants={fadeRise} onClick={handleCopy}>
-          {copied ? "Link copied ✦" : "Copy link"}
-        </Button>
-      </motion.div>
-    </motion.div>
+          <Wordmark />
+        </Link>
+      </header>
+      <main className="flex flex-1 flex-col justify-center pb-24">
+        <div className="w-full max-w-md">
+          <h1 className="text-heading font-bold lg:text-display">
+            Open Lumi in your browser to sign in
+          </h1>
+          <p className="mt-3 text-lead text-pencil">
+            Google doesn't allow sign-in inside{" "}
+            {appName ? `${appName}'s` : "an app's"} built-in browser. {how}
+          </p>
+          <div className="mt-8 inline-flex flex-col items-stretch gap-2">
+            {platform === "android" && (
+              <Button size="lg" onClick={openChrome}>
+                Open in Chrome
+              </Button>
+            )}
+            <Button
+              size="lg"
+              variant={platform === "android" ? "soft" : "primary"}
+              onClick={copy}
+            >
+              {copied ? "Link copied" : "Copy the link"}
+            </Button>
+            <Button size="lg" variant="quiet" to="/demo">
+              Or look around the demo here
+            </Button>
+          </div>
+        </div>
+      </main>
+    </div>
   );
-};
-
-export default OpenInBrowser;
+}

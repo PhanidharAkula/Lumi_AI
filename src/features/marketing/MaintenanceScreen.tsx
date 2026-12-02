@@ -1,56 +1,92 @@
-import { motion } from "framer-motion";
-import { LumiStar, Starfield, UI } from "@shared/components/atlas";
-import { fadeRise, stagger } from "@shared/motion";
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@data/auth";
+import { adminQuery, settingsQuery } from "@data/settings";
+import { useAskToSignOut } from "@app/SignOut";
+import { usePageMeta } from "@shared/hooks/usePageMeta";
+import { Button } from "@ui/Button";
+import { Wordmark } from "@ui/Wordmark";
 
-// Shown to non-admin users when an admin enables "Maintenance mode" in the
-// admin Settings panel (gated app-wide from App.tsx; admins bypass it).
-// The observatory closes for the night: full night plate, drifting stars,
-// the Lumi star resting in its orbit.
+/**
+ * Shown to everyone but admins while the app is in maintenance mode.
+ *
+ * It used to be a heading and a paragraph and nothing to press: no way to
+ * find out whether the work had finished short of reloading the page, and no
+ * way to sign out and come back as somebody else.
+ */
 export default function MaintenanceScreen() {
+  usePageMeta({ title: "Back in a little while - Lumi AI" });
+  const { user, userId } = useAuth();
+  const askToSignOut = useAskToSignOut();
+  const client = useQueryClient();
+  const [checking, setChecking] = useState(false);
+  const [answer, setAnswer] = useState<"still" | "unknown" | null>(null);
+
+  const tryAgain = async () => {
+    setChecking(true);
+    setAnswer(null);
+    try {
+      // Asked once and answered straight away. (Left to the usual retries, a
+      // lost connection kept the button spinning for seconds before saying so.)
+      const [settings] = await Promise.all([
+        client.fetchQuery({
+          ...settingsQuery(true),
+          staleTime: 0,
+          retry: false,
+        }),
+        // Someone made an admin in the meantime gets in on the same press.
+        client
+          .fetchQuery({ ...adminQuery(userId), staleTime: 0, retry: false })
+          .catch(() => undefined),
+      ]);
+      // If the work is over, the app takes this screen's place by itself.
+      if (settings.maintenance) setAnswer("still");
+    } catch {
+      setAnswer("unknown");
+    } finally {
+      setChecking(false);
+    }
+  };
+
   return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-center gap-5 overflow-hidden bg-night px-6 text-center">
-      <Starfield count={70} seed={23} />
-      <div
-        className="pointer-events-none absolute inset-0"
-        aria-hidden="true"
-        style={{
-          background:
-            "radial-gradient(60rem 40rem at 50% 110%, rgb(199 154 51 / 0.12), transparent 60%)",
-        }}
-      />
+    <div className="safe-gutter mx-auto flex min-h-dvh w-full max-w-290 flex-col lg:px-12">
+      <header className="flex h-20 items-center">
+        <Wordmark />
+      </header>
+      <main className="flex flex-1 flex-col justify-center pb-24">
+        <div className="w-full max-w-md">
+          <h1 className="text-heading font-bold lg:text-display">
+            Back in a little while
+          </h1>
+          <p className="mt-3 text-lead text-pencil">
+            Lumi is being worked on right now. Your classes, cards and progress
+            are safe, and nothing is lost by waiting.
+          </p>
 
-      <motion.div
-        className="relative flex flex-col items-center gap-5"
-        initial="hidden"
-        animate="visible"
-        variants={stagger()}
-      >
-        <motion.div className="text-starlight/35" variants={fadeRise}>
-          <LumiStar size={120} orbit breathe core="var(--color-night)" />
-        </motion.div>
+          <div className="mt-8 flex flex-wrap gap-2">
+            <Button variant="soft" loading={checking} onClick={tryAgain}>
+              Try again
+            </Button>
+            <Button variant="quiet" onClick={askToSignOut}>
+              Sign out
+            </Button>
+          </div>
 
-        <motion.p className={UI.overlineNight} variants={fadeRise}>
-          The observatory is closed tonight
-        </motion.p>
+          <p className="mt-4 min-h-6 text-body text-pencil" role="status">
+            {answer === "still"
+              ? "Still being worked on. That was checked just now."
+              : answer === "unknown"
+                ? "Couldn't check. Look at your connection, then try again."
+                : ""}
+          </p>
 
-        <motion.h1
-          className="m-0 font-display text-[34px] font-semibold leading-tight text-starlight max-[480px]:text-[28px]"
-          variants={fadeRise}
-        >
-          We&rsquo;ll be right{" "}
-          <em className="text-gold [font-variation-settings:'SOFT'_60,'WONK'_1]">
-            back
-          </em>
-        </motion.h1>
-
-        <motion.p
-          className="m-0 max-w-105 text-[15.5px] leading-[1.7] text-starlight/65"
-          variants={fadeRise}
-        >
-          Lumi is down for a little maintenance - polishing lenses, re-inking
-          charts. Please check back again in a short while.
-        </motion.p>
-      </motion.div>
+          {user?.email && (
+            <p className="mt-6 text-body text-pencil">
+              Signed in as <span className="text-ink">{user.email}</span>
+            </p>
+          )}
+        </div>
+      </main>
     </div>
   );
 }
