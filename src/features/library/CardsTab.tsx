@@ -1,3 +1,4 @@
+import { SearchField } from "@ui/SearchField";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
@@ -14,7 +15,6 @@ import type { StudyCard } from "@data/memory";
 import type { Card, ClassRow, DeckRow, FileRow } from "@data/types";
 import { Button } from "@ui/Button";
 import { ConfirmDialog } from "@ui/Dialog";
-import { Input } from "@ui/Field";
 import { Highlight } from "@ui/Highlight";
 import { toast } from "@ui/Toast";
 import { glide } from "@ui/motion";
@@ -319,17 +319,10 @@ export function CardsTab({
 
       {cards.length > SEARCH_FROM && (
         <div className="mt-4 max-w-sm">
-          <Input
-            // A plain field with a search keyboard: the browser's own search
-            // box brings a clear button drawn in its colors, not this app's.
-            type="text"
-            inputMode="search"
-            enterKeyHint="search"
+          <SearchField
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={setQuery}
             placeholder="Find a card"
-            aria-label="Find a card"
-            autoComplete="off"
           />
         </div>
       )}
@@ -349,7 +342,7 @@ export function CardsTab({
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => setOpen(isOpen ? null : card.key)}
-                className={`flex w-full items-baseline justify-between gap-6 rounded-control px-3 py-3 text-left transition-colors duration-100 hover:bg-wash ${
+                className={`flex w-full items-baseline justify-between gap-6 rounded-control px-3 py-3 text-left transition-colors duration-100 hover:bg-wash active:bg-wash ${
                   isOpen ? "bg-wash" : ""
                 }`}
               >

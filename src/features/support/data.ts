@@ -56,10 +56,14 @@ const NO_SUCH_FUNCTION = "PGRST202";
 let proMissing = false;
 
 async function fetchPeople(): Promise<People> {
-  // The second is optional (it exists once migration 32 has been run), so it
-  // is asked for alongside the first, not after it, and its failure is not
-  // the page's failure.
-  const [stats, activity] = await Promise.all([
+  // The second and third are optional (they exist once migrations 32 and 34
+  // have been run), so they are asked for alongside the first, not after it,
+  // and their failure is not the page's failure. (Who is on Pro used to be
+  // asked for after the other two: a second wait, and the list's spinner
+  // came and went in a flash.)
+  type Optional = Promise<{ data: unknown; error: { code?: string } | null }>;
+  const none = { data: null, error: { code: NO_SUCH_FUNCTION } };
+  const [stats, activity, listed] = await Promise.all([
     supabase.rpc("admin_get_user_stats"),
     activityMissing
       ? { data: null, error: { code: NO_SUCH_FUNCTION } }
@@ -67,17 +71,17 @@ async function fetchPeople(): Promise<People> {
           data: unknown;
           error: { code?: string } | null;
         }>),
+    proMissing
+      ? none
+      : ((supabase as any).rpc("admin_get_pro_users") as Optional),
   ]);
   if (stats.error) throw stats.error;
   if (activity.error?.code === NO_SUCH_FUNCTION) activityMissing = true;
   // Who is on Pro. Until script 34 has been run there is nobody to list.
   const pro = new Set<string>();
-  if (!proMissing) {
-    const listed = await (supabase as any).rpc("admin_get_pro_users");
-    if (listed.error?.code === NO_SUCH_FUNCTION) proMissing = true;
-    for (const row of (listed.data as { user_id?: string }[] | null) ?? []) {
-      if (row?.user_id) pro.add(row.user_id);
-    }
+  if (listed.error?.code === NO_SUCH_FUNCTION) proMissing = true;
+  for (const row of (listed.data as { user_id?: string }[] | null) ?? []) {
+    if (row?.user_id) pro.add(row.user_id);
   }
 
   const people: Person[] = (stats.data ?? []).map((u) => ({

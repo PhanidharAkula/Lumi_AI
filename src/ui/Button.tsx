@@ -22,11 +22,11 @@ const BASE =
    screens as well as on paper. */
 const VARIANT: Record<Variant, string> = {
   primary:
-    "bg-ink text-paper hover:bg-ink-soft disabled:bg-(--soft) disabled:text-faint",
+    "bg-ink text-paper hover:bg-ink-soft active:bg-ink-soft disabled:bg-(--soft) disabled:text-faint",
   mark: "bg-marker text-on-marker hover:bg-marker-deep disabled:bg-(--soft) disabled:text-faint",
-  soft: "bg-(--soft) text-ink hover:bg-rule disabled:text-faint disabled:hover:bg-(--soft)",
+  soft: "bg-(--soft) text-ink hover:bg-rule active:bg-rule disabled:text-faint disabled:hover:bg-(--soft)",
   quiet:
-    "text-ink hover:bg-(--hover) disabled:text-faint disabled:hover:bg-transparent",
+    "text-ink hover:bg-(--hover) active:bg-(--hover) disabled:text-faint disabled:hover:bg-transparent",
   danger:
     "bg-red text-paper hover:bg-red-deep disabled:bg-(--soft) disabled:text-faint",
 };
@@ -146,10 +146,10 @@ interface IconButtonProps extends Omit<
 }
 
 const ICON_TONE = {
-  quiet: "text-pencil hover:bg-(--hover) hover:text-ink",
-  soft: "bg-(--soft) text-ink hover:bg-rule",
-  ink: "bg-ink text-paper hover:bg-ink-soft disabled:bg-(--soft) disabled:text-faint",
-  danger: "text-pencil hover:bg-red-wash hover:text-red",
+  quiet: "text-pencil hover:bg-(--hover) active:bg-(--hover) hover:text-ink",
+  soft: "bg-(--soft) text-ink hover:bg-rule active:bg-rule",
+  ink: "bg-ink text-paper hover:bg-ink-soft active:bg-ink-soft disabled:bg-(--soft) disabled:text-faint",
+  danger: "text-pencil hover:bg-red-wash active:bg-red-wash hover:text-red",
 };
 
 const ICON_SIZE = {

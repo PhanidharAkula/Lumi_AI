@@ -138,8 +138,8 @@ function SampleCard({ onAnswer }: { onAnswer: (a: Answer) => void }) {
                 transition={spring.snap}
                 className={`h-12 rounded-control text-lead font-semibold transition-colors duration-100 ${
                   value === "got"
-                    ? "bg-ink text-paper hover:bg-ink-soft"
-                    : "bg-paper text-ink hover:bg-rule"
+                    ? "bg-ink text-paper hover:bg-ink-soft active:bg-ink-soft"
+                    : "bg-paper text-ink hover:bg-rule active:bg-rule"
                 }`}
               >
                 {label}

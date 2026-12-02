@@ -79,7 +79,7 @@ function Question({
                 className={`flex min-h-14 items-center gap-4 rounded-control px-4 py-3 text-left transition-[background-color,box-shadow] duration-100 ${
                   selected
                     ? "bg-paper shadow-[inset_0_0_0_2px_var(--color-ink)]"
-                    : "bg-(--soft) hover:bg-rule"
+                    : "bg-(--soft) hover:bg-rule active:bg-rule"
                 }`}
               >
                 <span
@@ -631,7 +631,7 @@ export default function Test() {
   if (loading || allFiles.isPending || (attemptId && quizzes.isPending)) {
     return (
       <Focus closeLabel="Close" onClose={close}>
-        <PageSpinner label="Loading" />
+        <PageSpinner label="Opening the test" />
       </Focus>
     );
   }
@@ -692,7 +692,7 @@ export default function Test() {
       // Found: its results are on their way (see the effect above).
       return (
         <Focus closeLabel="Close" onClose={close}>
-          <PageSpinner label="Loading" />
+          <PageSpinner label="Opening your results" />
         </Focus>
       );
     }
@@ -782,7 +782,7 @@ export default function Test() {
                 variant="soft"
                 onClick={() => setIndex((n) => n + 1)}
               >
-                Skip for now
+                Skip
               </Button>
             )}
           </div>

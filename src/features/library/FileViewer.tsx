@@ -218,7 +218,7 @@ export function FileViewer({
       }
     >
       {view.state === "loading" && (
-        <div className="flex min-h-72 items-center justify-center text-pencil">
+        <div className="flex min-h-72 animate-appear items-center justify-center text-pencil">
           <Spinner size={22} label="Opening file" />
         </div>
       )}

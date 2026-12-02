@@ -62,7 +62,7 @@ export default function Library() {
               <Link
                 key={row.id}
                 to={`/library/${row.id}`}
-                className="-mx-3 flex flex-col gap-1 rounded-control px-3 py-3.5 transition-colors duration-100 hover:bg-wash sm:flex-row sm:items-center sm:justify-between sm:gap-6"
+                className="-mx-3 flex flex-col gap-1 rounded-control px-3 py-3.5 transition-colors duration-100 hover:bg-wash active:bg-wash sm:flex-row sm:items-center sm:justify-between sm:gap-6"
               >
                 <span className="min-w-0">
                   <span className="block text-title font-semibold text-ink">

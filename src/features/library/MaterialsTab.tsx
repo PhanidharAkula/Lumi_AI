@@ -203,7 +203,7 @@ export function MaterialsTab({ classRow, files, onMakeCards }: Props) {
               return (
                 <li
                   key={file.id}
-                  className="flex items-center gap-2 rounded-control pr-1 transition-colors duration-100 hover:bg-wash"
+                  className="flex items-center gap-2 rounded-control pr-1 transition-colors duration-100 hover:bg-wash active:bg-wash"
                 >
                   <button
                     type="button"

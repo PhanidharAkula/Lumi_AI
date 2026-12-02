@@ -130,7 +130,7 @@ export function FirstWeek({ firstClassId }: { firstClassId: string | null }) {
           <li key={step.id}>
             <Link
               to={step.to}
-              className="-mx-3 flex items-start gap-3 rounded-control px-3 py-3 transition-colors duration-100 hover:bg-wash"
+              className="-mx-3 flex items-start gap-3 rounded-control px-3 py-3 transition-colors duration-100 hover:bg-wash active:bg-wash"
             >
               <span
                 aria-hidden="true"

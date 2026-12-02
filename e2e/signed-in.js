@@ -20,6 +20,7 @@ import {
   sleep,
   summarize,
   freshStart,
+  legalTests,
 } from "./lib.js";
 import { installMock, session, STORAGE_KEY, USER } from "./mock.js";
 
@@ -868,6 +869,7 @@ await state(
       },
       { each: true },
     ],
+    legalTests(page, "/settings", "Settings"),
   ],
   { ignore: NOT_ACCOUNT.concat([/^button \| Test$/]) }
 );
@@ -1002,7 +1004,7 @@ await extra(
       "the bar does not stand at 6"
     );
     must(
-      /Account deletion is turned off/.test(text) &&
+      /To delete your account, write to support/.test(text) &&
         (await page
           .getByRole("button", { name: "Delete my account" })
           .count()) === 0,
@@ -1319,6 +1321,7 @@ await state(
         return ms;
       },
     ],
+    legalTests(page, "/support", "Help and feedback"),
   ],
   { ignore: NOT_ACCOUNT.concat([/^button \| Test$/]) }
 );
@@ -1495,11 +1498,14 @@ await state(
           (await countLine()) === "0 people",
           "a search with no match still lists people"
         );
-        await el.fill("");
+        // The cross in the box clears it.
+        await page.getByRole("button", { name: "Clear the search" }).click();
         await sleep(200);
         must(
-          (await countLine()) === "12 people" && pathOf(page) === PEOPLE,
-          "clearing the search did not bring everyone back"
+          (await countLine()) === "12 people" &&
+            pathOf(page) === PEOPLE &&
+            (await el.inputValue()) === "",
+          "the cross did not bring everyone back"
         );
         must(
           (await statusLine()) === "12 people",
@@ -1537,13 +1543,17 @@ await state(
             full: Math.abs(search.width - column.width) < 1,
             under: tops.every((t) => t > search.top),
             lines: new Set(tops).size,
-            // Export CSV at the far end of its line.
-            csvAtRight: Math.abs(column.right - csv.right) < 1,
+            // Export CSV at the far end of its line; on a phone, where it
+            // wraps to a line of its own, at the start of it like the rest.
+            csvAtRight:
+              innerWidth < 640
+                ? Math.abs(column.left - csv.left) < 1
+                : Math.abs(column.right - csv.right) < 1,
           };
         });
         must(
           laid.full && laid.under && laid.csvAtRight,
-          `the search is not the full width above the filters, or Export CSV is not at the right: ${JSON.stringify(laid)}`
+          `the search is not the full width above the filters, or Export CSV is not where it belongs: ${JSON.stringify(laid)}`
         );
         return ms;
       },
@@ -3591,12 +3601,13 @@ await extra(
   async () => {
     // The refusal is kept with the chat. The morning after, it still read
     // "You've used this week's limit" on a day when nothing had been used, with
-    // nothing to press. (The day is made to end four seconds from now.)
+    // nothing to press. (The day is made to end ten seconds from now: in
+    // four, a slow phone-sized browser had seen it end before the answer came.)
     await at(
       "/ask",
       {
         behave: {
-          usage: { used: 170000, limit: 200000, resetsIn: 4 },
+          usage: { used: 170000, limit: 200000, resetsIn: 10 },
           chat: "quota",
         },
       },
@@ -3611,7 +3622,7 @@ await extra(
       "it offers Try again while the day is still used up"
     );
     // The day ends. The server now has room, and answers.
-    await sleep(4500);
+    await sleep(10500);
     mock.set({ chat: "ok", usage: { used: 0, limit: 200000 } });
     // The app looks at the clock once a minute, and whenever it is looked
     // at again.
@@ -3911,7 +3922,7 @@ await extra(
     await at("/ask", {}, "textarea");
     await page.getByRole("button", { name: "Past chats" }).click();
     await dialog()
-      .getByText("Nothing here yet. Your conversations are saved as you go.")
+      .getByText("No past chats. Your conversations are saved as you go.")
       .waitFor({ timeout: 5000 });
   }
 );
@@ -4224,7 +4235,7 @@ await state(
       "button | Cancel",
       async (el) => {
         must(
-          /You don't have any classes yet/.test(await dialog().innerText()),
+          /You don't have any classes/.test(await dialog().innerText()),
           "it does not say there is nothing to choose"
         );
         return react(page, () => el.click(), P.noDialog);
@@ -4460,7 +4471,7 @@ await state(
         const text = await dialog().innerText();
         must(
           /Couldn't load your past chats/.test(text) &&
-            !/Nothing here yet/.test(text),
+            !/No past chats/.test(text),
           `the panel says: ${text.replace(/\s+/g, " ").slice(0, 120)}`
         );
         mock.set({ fail: null });
@@ -4539,7 +4550,7 @@ await extra(
     const said = await page.locator("main").innerText();
     must(
       /Ask about Cell Biology/.test(said) &&
-        /no material Lumi can read yet, so answers come from general knowledge/.test(
+        /no material Lumi can read, so answers come from general knowledge/.test(
           said
         ) &&
         !/most important ideas|Quiz me on/.test(said),
@@ -4901,9 +4912,7 @@ await extra(
     await page.getByText("ORIGINAL answer 12").waitFor({ timeout: 8000 });
     mock.set({ fail: /^PATCH \/rest\/v1\/conversations$/ });
     await askHere("And what about diffusion?");
-    await page
-      .getByText("This chat isn't saved yet.")
-      .waitFor({ timeout: 5000 });
+    await page.getByText("This chat wasn't saved.").waitFor({ timeout: 5000 });
     must(
       messagesIn(mock.tables.conversations.find((c) => c.id === "conv-1")) ===
         24,
@@ -4918,17 +4927,14 @@ await extra(
     await sleep(300);
     must(
       messagesIn(mock.tables.conversations.find((c) => c.id === "conv-1")) ===
-        26 &&
-        (await page.getByText("This chat isn't saved yet.").count()) === 0,
+        26 && (await page.getByText("This chat wasn't saved.").count()) === 0,
       "Save now did not save the whole chat, or the line stayed"
     );
     // A new chat, the same.
     await at("/ask", { conversations: 0 }, "textarea");
     mock.set({ fail: /^POST \/rest\/v1\/conversations$/ });
     await askHere("What is osmosis?");
-    await page
-      .getByText("This chat isn't saved yet.")
-      .waitFor({ timeout: 5000 });
+    await page.getByText("This chat wasn't saved.").waitFor({ timeout: 5000 });
     mock.set({ fail: null });
     await page.getByRole("button", { name: "Save now" }).click();
     await toastSays("Chat saved");
@@ -4960,7 +4966,7 @@ await extra(
         : "the chat was saved nowhere"
     );
     must(
-      (await page.getByText("This chat isn't saved yet.").count()) === 0,
+      (await page.getByText("This chat wasn't saved.").count()) === 0,
       "it says the chat is not saved"
     );
   }
@@ -5071,8 +5077,7 @@ await extra(
       .getByText("Couldn't load your classes.")
       .waitFor({ timeout: 5000 });
     must(
-      (await dialog().getByText("You don't have any classes yet").count()) ===
-        0,
+      (await dialog().getByText("You don't have any classes").count()) === 0,
       "it says there are no classes, of someone whose classes could not be read"
     );
     mock.set({ fail: null });

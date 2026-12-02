@@ -343,8 +343,8 @@ export function MenuItem({
         description ? "min-h-10 items-start py-2" : "h-10 items-center"
       } ${
         danger
-          ? "text-red hover:bg-red-wash focus-visible:bg-red-wash"
-          : "text-ink hover:bg-wash focus-visible:bg-wash"
+          ? "text-red hover:bg-red-wash active:bg-red-wash focus-visible:bg-red-wash"
+          : "text-ink hover:bg-wash active:bg-wash focus-visible:bg-wash"
       }`}
       onClick={() => {
         close();

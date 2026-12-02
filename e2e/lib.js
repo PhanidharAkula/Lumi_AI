@@ -117,6 +117,30 @@ export const SHELL = [
   /^button \| (Demo|Test)$/,
   // In the demo's frame and on the home page. Tested once (demo-study.js).
   /^button \| Switch to the (light|dark) theme$/,
+  // At the foot of Settings and Help. Tested with those pages (legalTests).
+  /^link \| (Privacy|Terms)$/,
+];
+
+/** Privacy and Terms at the foot of a page signed in: each opens its page,
+ *  and that page's way back names the page it came from. */
+export const legalTests = (page, from, backLabel) => [
+  /^link \| (Privacy|Terms)$/,
+  async (el, { name }) => {
+    const heading = name === "Privacy" ? "Privacy Policy" : "Terms of Service";
+    const startedAt = Date.now();
+    await el.click();
+    await page
+      .getByRole("heading", { name: heading })
+      .waitFor({ timeout: 6000 });
+    const ms = Date.now() - startedAt;
+    const back = page.getByRole("link", { name: backLabel, exact: true });
+    if ((await back.count()) !== 1)
+      throw new Error(`the way back does not say "${backLabel}"`);
+    await back.click();
+    await page.waitForURL((u) => u.pathname === from, { timeout: 6000 });
+    return ms;
+  },
+  { each: true },
 ];
 
 /** The light/dark button on the pages in front of the app and in the demo:

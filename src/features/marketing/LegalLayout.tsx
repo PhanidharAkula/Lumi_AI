@@ -57,7 +57,13 @@ export default function LegalLayout({ children }: { children: ReactNode }) {
           className="-ml-1 mb-6 inline-flex h-8 items-center gap-1 pointer-coarse:h-11 text-body text-pencil transition-colors duration-100 hover:text-ink"
         >
           <CaretLeft size={16} />
-          {from === "/login" ? "Sign in" : "Home"}
+          {from === "/login"
+            ? "Sign in"
+            : from === "/settings"
+              ? "Settings"
+              : from === "/support"
+                ? "Help and feedback"
+                : "Home"}
         </Link>
         <div className={PROSE}>{children}</div>
       </main>

@@ -389,6 +389,20 @@ body::before {
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* Touch screens (phones, tablets, touch laptops). A tap is taken at once,
+     not held back to see whether a second tap makes it a zoom. And holding
+     a finger on a button does not select its words or open the copy menu:
+     it is a button, not text. */
+  html {
+    touch-action: manipulation;
+  }
+  button,
+  [role="button"] {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
   button:disabled {
     cursor: default;
   }

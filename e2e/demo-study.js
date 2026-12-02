@@ -22,6 +22,7 @@ import {
   sleep,
   demoAt,
   summarize,
+  legalTests,
 } from "./lib.js";
 
 const { browser, page, errors } = await open();
@@ -874,7 +875,7 @@ await state(
         must(
           /Add your notes, slides or readings/.test(panel) &&
             !/class name/.test(panel) &&
-            !/No cards yet/.test(panel),
+            !/No cards\b/.test(panel),
           `the tab says: ${panel.replace(/\s+/g, " ").slice(0, 140)}`
         );
         const ms = await react(
@@ -893,7 +894,7 @@ await state(
         const ms = await react(page, () => el.click(), P.dialog, "Add cards");
         const text = await dialog().innerText();
         must(
-          /no material Lumi can read yet/.test(text) &&
+          /no material Lumi can read/.test(text) &&
             /general knowledge, not from your course/.test(text) &&
             !/class name/.test(text),
           "it does not say where the cards would come from"
@@ -1010,7 +1011,7 @@ await extra(
     // only be answered by guessing what the class's name stands for.
     const said = await page.locator("main").innerText();
     must(
-      /no material Lumi can read yet, so answers come from general knowledge/.test(
+      /no material Lumi can read, so answers come from general knowledge/.test(
         said
       ) && !/most important ideas|Quiz me on/.test(said),
       `the chat says: ${said.replace(/\s+/g, " ").slice(0, 160)}`
@@ -1104,7 +1105,7 @@ const answerHere = async (written) => {
 };
 const skip = async (n) => {
   for (let i = 0; i < n; i++) {
-    await page.getByRole("button", { name: "Skip for now" }).click();
+    await page.getByRole("button", { name: "Skip" }).click();
     await sleep(200);
   }
   await sleep(150);
@@ -1428,7 +1429,7 @@ await state(
       },
     ],
     [
-      "button | Skip for now",
+      "button | Skip",
       async (el) => {
         const ms = await react(page, () => el.click(), P.text, "2 of 10");
         return ms;
@@ -1476,7 +1477,7 @@ await extra(
   async () => {
     await startTest();
     await focused("the test");
-    const row = await clears("Skip for now");
+    const row = await clears("Skip");
     must(
       row.top >= 0 && row.bottom <= row.floor,
       `the row ends at ${row.bottom}px in a window ${row.floor}px high`
@@ -1693,7 +1694,7 @@ await state(
       },
     ],
   ],
-  { ignore: [/^radio \| /, /^button \| (Close|Skip for now)$/] }
+  { ignore: [/^radio \| /, /^button \| (Close|Skip)$/] }
 );
 await extra(
   "test: second question",
@@ -1760,7 +1761,7 @@ await state(
       },
     ],
   ],
-  { ignore: [/^button \| (Close|Back|Skip for now)$/] }
+  { ignore: [/^button \| (Close|Back|Skip)$/] }
 );
 const last = async () => {
   await startTest();
@@ -1835,9 +1836,7 @@ await extra(
         await answerHere("3 sodium out and 2 potassium in for each ATP");
       await sleep(100);
       if (q < 9) {
-        await page
-          .getByRole("button", { name: /^(Next|Skip for now)$/ })
-          .click();
+        await page.getByRole("button", { name: /^(Next|Skip)$/ }).click();
         await sleep(220);
       }
     }
@@ -1880,9 +1879,7 @@ await extra(
         if (q !== blank) await answerHere("3 sodium out, 2 in");
         await sleep(100);
         if (q < 9) {
-          await page
-            .getByRole("button", { name: /^(Next|Skip for now)$/ })
-            .click();
+          await page.getByRole("button", { name: /^(Next|Skip)$/ }).click();
           await sleep(220);
         }
       }
@@ -3087,9 +3084,12 @@ await extra(
   "it says good morning, afternoon or evening before what is due, and a class name re-inks under the pointer",
   async () => {
     await demoAt(page, "/today");
-    const lead = (
-      await page.locator("main h1 + p").first().innerText()
-    ).replace(/\s+/g, " ");
+    // The words as written, not as laid out: where the line breaks between
+    // two sentences, Safari's engine leaves the space between them out of
+    // the text it reports for the screen.
+    const lead = (await page.locator("main h1 + p").first().textContent())
+      .replace(/\s+/g, " ")
+      .trim();
     must(
       /^Good (morning|afternoon|evening)\. \d+ due and \d+ new\. About \d+ minutes?\.$/.test(
         lead
@@ -3184,6 +3184,7 @@ await state(page, "help (demo)", () => demoAt(page, "/support"), [
       );
     },
   ],
+  legalTests(page, "/support", "Help and feedback"),
 ]);
 
 /* ── Dead ends inside the app ─────────────────────────────────────────── */

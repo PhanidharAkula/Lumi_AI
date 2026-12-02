@@ -172,7 +172,7 @@ export async function demoQuiz(req: QuizRequest): Promise<QuizQuestion[]> {
   if (pool.length < 4) {
     throw new GenerationError(
       "demo",
-      "The demo builds tests from sample cards, and this class doesn't have enough yet."
+      "The demo builds tests from sample cards, and this class doesn't have enough for one."
     );
   }
 

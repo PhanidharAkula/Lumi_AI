@@ -82,7 +82,7 @@ export function TestsTab({
             return (
               <li
                 key={quiz.id}
-                className="flex items-center gap-2 rounded-control pr-1 transition-colors duration-100 hover:bg-wash"
+                className="flex items-center gap-2 rounded-control pr-1 transition-colors duration-100 hover:bg-wash active:bg-wash"
               >
                 <Link
                   to={`/library/${classRow.id}/test?attempt=${quiz.id}`}

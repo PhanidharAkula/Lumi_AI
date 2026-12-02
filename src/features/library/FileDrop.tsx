@@ -66,7 +66,7 @@ export function FileDrop({
       className={`flex w-full items-center rounded-card transition-[background-color,box-shadow] duration-100 disabled:text-faint ${
         over
           ? "bg-wash shadow-[inset_0_0_0_2px_var(--color-ink)]"
-          : "bg-wash hover:bg-rule"
+          : "bg-wash hover:bg-rule active:bg-rule"
       } ${
         // One alignment each. With both on the element the larger box kept
         // "left", and its second line sat left under a centred first.

@@ -265,15 +265,18 @@ function Composer({
           through more carefully before it replies.
         </ComingSoon>
 
+        {/* On a phone the word "on" is left off: a chip is only there while
+            its switch is on, and both did not fit on one line. */}
         {webSearchOn && (
           <button
             type="button"
             onClick={onToggleWebSearch}
-            className="flex h-8 items-center gap-1.5 rounded-control px-2 text-caption font-semibold text-ink transition-colors duration-100 hover:bg-rule"
+            className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-2 text-caption font-semibold text-ink transition-colors duration-100 hover:bg-rule active:bg-rule"
             aria-label="Web search is on. Turn it off"
           >
             <Globe size={16} />
-            Web search on
+            Web search
+            <span className="max-sm:hidden"> on</span>
           </button>
         )}
 
@@ -281,11 +284,12 @@ function Composer({
           <button
             type="button"
             onClick={onToggleCareful}
-            className="flex h-8 items-center gap-1.5 rounded-control px-2 text-caption font-semibold text-ink transition-colors duration-100 hover:bg-rule"
+            className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control px-2 text-caption font-semibold text-ink transition-colors duration-100 hover:bg-rule active:bg-rule"
             aria-label="Lumi is taking more care. Turn it off"
           >
             <Brain size={16} />
-            More care on
+            More care
+            <span className="max-sm:hidden"> on</span>
           </button>
         )}
 

@@ -642,8 +642,8 @@ function Session({ classId }: { classId: string | null }) {
                       type="button"
                       className={`flex h-16 flex-col items-center justify-center rounded-control transition-colors duration-100 ${
                         c.rating === "good"
-                          ? "bg-ink text-paper hover:bg-ink-soft"
-                          : "bg-paper text-ink hover:bg-rule"
+                          ? "bg-ink text-paper hover:bg-ink-soft active:bg-ink-soft"
+                          : "bg-paper text-ink hover:bg-rule active:bg-rule"
                       }`}
                       whileTap={{ scale: 0.97 }}
                       transition={spring.snap}

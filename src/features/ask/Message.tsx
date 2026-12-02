@@ -1,3 +1,4 @@
+import { copyText } from "@shared/lib/clipboard";
 import React, { memo, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -124,27 +125,6 @@ class MessageBoundary extends React.Component<
   }
 }
 
-/** Copy rich and plain together: a table pastes as a table into Docs or
- *  Notion, and as aligned text anywhere else. Rejects if nothing was copied. */
-function copyToClipboard(plain: string, html?: string): Promise<void> {
-  if (
-    html &&
-    typeof ClipboardItem !== "undefined" &&
-    navigator.clipboard?.write
-  ) {
-    const item = new ClipboardItem({
-      "text/html": new Blob([html], { type: "text/html" }),
-      "text/plain": new Blob([plain], { type: "text/plain" }),
-    });
-    return navigator.clipboard
-      .write([item])
-      .catch(() => navigator.clipboard.writeText(plain));
-  }
-  if (navigator.clipboard?.writeText)
-    return navigator.clipboard.writeText(plain);
-  return Promise.reject(new Error("Clipboard unavailable"));
-}
-
 function CopyButton({
   getContent,
   label,
@@ -162,7 +142,7 @@ function CopyButton({
       icon={done ? <Check size={16} weight="bold" /> : <Copy size={16} />}
       onClick={() => {
         const { plain, html } = getContent();
-        copyToClipboard(plain, html)
+        copyText(plain, html)
           .then(() => {
             setDone(true);
             window.setTimeout(() => setDone(false), 1800);

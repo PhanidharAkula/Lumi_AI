@@ -1,3 +1,4 @@
+import { LegalLinks } from "@features/shared/LegalLinks";
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePageMeta } from "@shared/hooks/usePageMeta";
@@ -33,6 +34,26 @@ const STATUS: Record<SupportTicket["status"], string> = {
   open: "Received",
   in_progress: "Being looked at",
   resolved: "Resolved",
+};
+
+/** An example in each empty box, one for each kind of message, so the page
+ *  shows what a useful one looks like. */
+const EXAMPLE = {
+  general: {
+    subject: "Can I share a class with a friend?",
+    message:
+      "We're in the same course and I've made cards for the first three chapters. Is there a way to give my friend a copy?",
+  },
+  bug: {
+    subject: "Cards missing after adding a PDF",
+    message:
+      "I added the Chapter 4 slides as a PDF and asked for 20 cards. It said it was writing them, then the class was still empty.",
+  },
+  feature: {
+    subject: "Printing a class",
+    message:
+      "Before an exam I like going through paper cards. Being able to print a whole class would help a lot.",
+  },
 };
 
 export default function Support() {
@@ -149,6 +170,7 @@ export default function Support() {
             maxLength={140}
             disabled={sending}
             autoComplete="off"
+            placeholder={EXAMPLE[category].subject}
           />
           <Textarea
             label="Message"
@@ -158,6 +180,7 @@ export default function Support() {
               setError(null);
             }}
             className="min-h-36"
+            placeholder={EXAMPLE[category].message}
             maxLength={4000}
             disabled={sending}
             hint="If something went wrong, say what you did and what happened instead."
@@ -212,6 +235,8 @@ export default function Support() {
           </ul>
         </section>
       )}
+
+      <LegalLinks />
     </div>
   );
 }

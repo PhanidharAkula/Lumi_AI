@@ -117,7 +117,7 @@ function AccountMenu({ side }: { side: "top" | "bottom" }) {
       trigger={(props) => (
         <button
           type="button"
-          className="flex h-10 items-center gap-2 rounded-control px-2.5 text-body font-medium text-ink transition-colors duration-100 hover:bg-wash lg:-ml-2.5"
+          className="flex h-10 items-center gap-2 rounded-control px-2.5 text-body font-medium text-ink transition-colors duration-100 hover:bg-wash active:bg-wash lg:-ml-2.5"
           onPointerEnter={warm}
           onPointerDown={warm}
           onFocus={warm}

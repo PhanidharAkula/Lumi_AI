@@ -254,29 +254,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Google) has just been checked by the SDK itself: on a fast connection
     // it was already stored by the time this ran, and was asked about a
     // second time.
-    if (sessionAtStart?.user?.id) {
-      void (async () => {
-        try {
-          const {
-            data: { user },
-            error,
-          } = await supabase.auth.getUser();
-          if (!user) {
-            // Sign out only when the server definitively rejects the token
-            // (revoked or deleted), never on a network blip.
-            const status = (error as { status?: number } | null)?.status;
-            if (typeof status === "number" && status >= 400 && status < 500) {
-              await supabase.auth.signOut();
-              setSession(null);
-            }
+    let lastCheck = 0;
+    const check = async () => {
+      lastCheck = Date.now();
+      try {
+        const {
+          data: { user },
+          error,
+        } = await supabase.auth.getUser();
+        if (!user && !leavingRef.current) {
+          // Sign out only when the server definitively rejects the token
+          // (revoked or deleted), never on a network blip.
+          const status = (error as { status?: number } | null)?.status;
+          if (typeof status === "number" && status >= 400 && status < 500) {
+            await supabase.auth.signOut({ scope: "local" });
+            setSession(null);
           }
-        } catch {
-          /* offline: stay signed in on the stored session */
         }
-      })();
-    }
+      } catch {
+        /* offline: stay signed in on the stored session */
+      }
+    };
+    if (sessionAtStart?.user?.id) void check();
 
-    return () => subscription.unsubscribe();
+    // And again each time the app comes back into view, at most once a
+    // minute. "Sign out of every device" ends this browser's session on the
+    // server, but a tab left open here carried on with the pass it already
+    // held, for up to an hour (the owner pressed it, and the other device
+    // stayed signed in). Asked on return, the server says the session is
+    // gone, and this device follows within moments of being looked at.
+    const onReturn = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastCheck < 60_000) return;
+      if (!readStoredSession()?.user?.id) return;
+      void check();
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    return () => {
+      subscription.unsubscribe();
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+    };
   }, [demo]);
 
   const signOut = useCallback(

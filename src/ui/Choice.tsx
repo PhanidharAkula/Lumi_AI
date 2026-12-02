@@ -38,10 +38,10 @@ export function Choice<T extends string | number>({
               aria-checked={selected}
               disabled={disabled}
               onClick={() => onChange(o.value)}
-              className={`h-10 min-w-14 flex-1 rounded-control px-3 text-body font-semibold transition-colors duration-100 pointer-coarse:h-11 ${
+              className={`h-10 min-w-14 flex-1 whitespace-nowrap rounded-control px-3 text-body font-semibold max-sm:px-2 transition-colors duration-100 pointer-coarse:h-11 ${
                 selected
                   ? "bg-ink text-paper"
-                  : "bg-(--soft) text-ink hover:bg-rule disabled:text-faint"
+                  : "bg-(--soft) text-ink hover:bg-rule active:bg-rule disabled:text-faint"
               }`}
             >
               {o.label}

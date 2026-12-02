@@ -35,12 +35,12 @@ export function Select<T extends string>({
   return (
     <Menu
       align="auto"
-      className="max-h-72 overflow-y-auto"
+      className="max-h-72 overflow-y-auto overscroll-contain"
       trigger={(props) => (
         <button
           type="button"
           aria-label={`${label}: ${current?.label ?? ""}`}
-          className={`flex h-10 max-w-full items-center gap-2 rounded-control bg-(--soft) pl-3 pr-2.5 text-field text-ink transition-colors duration-100 hover:bg-rule aria-expanded:bg-rule pointer-coarse:h-11 ${className}`}
+          className={`flex h-10 max-w-full items-center gap-2 rounded-control bg-(--soft) pl-3 pr-2.5 text-field text-ink transition-colors duration-100 hover:bg-rule active:bg-rule aria-expanded:bg-rule pointer-coarse:h-11 ${className}`}
           {...props}
         >
           <span className="truncate">{current?.label}</span>

@@ -40,7 +40,7 @@ function Token({
         type="button"
         aria-label={`Remove ${label}`}
         onClick={onRemove}
-        className="flex size-6 shrink-0 items-center justify-center rounded-[5px] text-pencil transition-colors duration-100 hover:bg-rule hover:text-ink"
+        className="flex size-6 shrink-0 items-center justify-center rounded-[5px] text-pencil transition-colors duration-100 hover:bg-rule active:bg-rule hover:text-ink"
       >
         <X size={12} weight="bold" />
       </button>
@@ -116,7 +116,7 @@ export function Sources({
       <button
         type="button"
         onClick={onEdit}
-        className="h-8 rounded-control px-2 text-caption font-semibold text-ink transition-colors duration-100 hover:bg-wash"
+        className="h-8 rounded-control px-2 text-caption font-semibold text-ink transition-colors duration-100 hover:bg-wash active:bg-wash"
       >
         Change
       </button>
@@ -124,7 +124,7 @@ export function Sources({
         <button
           type="button"
           onClick={onClear}
-          className="h-8 rounded-control px-2 text-caption text-pencil transition-colors duration-100 hover:bg-wash hover:text-ink"
+          className="h-8 rounded-control px-2 text-caption text-pencil transition-colors duration-100 hover:bg-wash active:bg-wash hover:text-ink"
         >
           Clear
         </button>

@@ -51,7 +51,7 @@ const WORDS = {
   everywhere: {
     title: "Sign out of every device?",
     message:
-      "This signs you out here and on every other phone, tablet and computer where you use Lumi. The others can take up to an hour to follow.",
+      "This signs you out here and on every other phone, tablet and computer where you use Lumi. Each of them follows as soon as Lumi is opened on it.",
     confirm: "Sign out everywhere",
   },
 };

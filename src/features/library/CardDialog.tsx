@@ -64,6 +64,7 @@ export function CardDialog({ open, onClose, initial, onSave }: Props) {
             setError(null);
           }}
           className="read min-h-20"
+          placeholder="What is the difference between mitosis and meiosis?"
           maxLength={600}
           data-autofocus
         />
@@ -75,6 +76,7 @@ export function CardDialog({ open, onClose, initial, onSave }: Props) {
             setError(null);
           }}
           className="read min-h-28"
+          placeholder="Mitosis makes two identical cells, for growth and repair. Meiosis makes four cells with half the chromosomes, for reproduction."
           maxLength={2000}
           error={error}
         />

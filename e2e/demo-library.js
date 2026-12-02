@@ -385,9 +385,7 @@ await state(
         );
         await sleep(300);
         must(
-          /CHEM 201\. No cards yet\./.test(
-            await page.locator("main").innerText()
-          ),
+          /CHEM 201\. No cards\./.test(await page.locator("main").innerText()),
           "the note or the empty state is missing"
         );
         must((await dialog().count()) === 0, "the dialog is still up");
@@ -587,11 +585,34 @@ await state(page, "class: cards", () => demoAt(page, CLASS), [
           (await rowsShown()) === 0,
         "no message for a search with no match"
       );
-      await el.fill("");
+      // The cross in the box clears it, without the box moving: measured on
+      // the page, not on the screen. On a short phone screen the box sits at
+      // the bottom edge, and Playwright scrolls the page before it clicks
+      // there (measured in WebKit: the scroll comes before the press).
+      const cross = page.getByRole("button", { name: "Clear the search" });
+      const onPage = () =>
+        el.evaluate((box) => {
+          const r = box.getBoundingClientRect();
+          return {
+            x: r.x + scrollX,
+            y: r.y + scrollY,
+            w: r.width,
+            h: r.height,
+          };
+        });
+      const at = await onPage();
+      await cross.click();
       await sleep(250);
       must(
-        (await rowsShown()) === all && pathOf(page) === CLASS,
-        "clearing the search did not bring every card back"
+        (await rowsShown()) === all &&
+          pathOf(page) === CLASS &&
+          (await el.inputValue()) === "",
+        "the cross did not bring every card back"
+      );
+      must(
+        JSON.stringify(await onPage()) === JSON.stringify(at) &&
+          !(await el.evaluate((box) => box === document.activeElement)),
+        "the box moved, or a click put the keyboard in it (on a phone that opens the keyboard)"
       );
       return ms;
     },

@@ -159,7 +159,7 @@ function ClassRowLink({
   return (
     <Link
       to={`/library/${row.id}`}
-      className="-mx-3 flex flex-col gap-0.5 rounded-control px-3 py-3 transition-colors duration-100 hover:bg-wash sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
+      className="-mx-3 flex flex-col gap-0.5 rounded-control px-3 py-3 transition-colors duration-100 hover:bg-wash active:bg-wash sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
     >
       <span className="min-w-0 text-title font-semibold text-ink">
         <Highlight
@@ -173,7 +173,7 @@ function ClassRowLink({
       <span className="tnum flex shrink-0 items-baseline gap-4 text-body text-pencil">
         <span>
           {total === 0
-            ? "No cards yet"
+            ? "No cards"
             : `${memory!.remembered} of ${total} remembered`}
         </span>
         {waiting > 0 && (
@@ -256,7 +256,7 @@ function Week({
   const line = unsure
     ? "Couldn't check your streak just now."
     : streak.current === 0
-      ? "No streak yet. One session starts it."
+      ? "No streak. One session starts it."
       : streak.doneToday
         ? `${streak.current} day streak`
         : `${streak.current} day streak. Study today to keep it.`;

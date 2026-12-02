@@ -178,23 +178,49 @@ export function Dialog({
             aria-modal="true"
             aria-labelledby={titleId}
             tabIndex={-1}
-            className={`on-paper relative flex w-full flex-col overflow-y-auto rounded-t-sheet bg-paper p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-pop outline-none sm:rounded-sheet sm:pb-6 ${
+            className={`on-paper relative flex w-full flex-col overflow-y-auto overscroll-contain rounded-t-sheet bg-paper p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-pop outline-none sm:rounded-sheet sm:pb-6 ${
               tall
                 ? "max-h-[94dvh] sm:max-h-[92dvh]"
                 : "max-h-[88dvh] sm:max-h-[84dvh]"
             } ${WIDTH[width]}`}
+            // A sheet moves by `transform` as a whole and not by `y`: the
+            // browser can then run the slide itself, off the page's own
+            // work, so a busy page (a long chat being drawn) does not make it
+            // stutter on a phone.
+            style={isSheet ? { willChange: "transform" } : undefined}
             initial={
-              isSheet ? { y: "100%" } : { opacity: 0, scale: 0.96, y: 6 }
+              isSheet
+                ? { transform: "translateY(100%)" }
+                : { opacity: 0, scale: 0.96, y: 6 }
             }
-            animate={isSheet ? { y: 0 } : { opacity: 1, scale: 1, y: 0 }}
+            animate={
+              isSheet
+                ? { transform: "translateY(0%)" }
+                : { opacity: 1, scale: 1, y: 0 }
+            }
             exit={
               isSheet
-                ? { y: "100%", transition: { duration: 0.2, ease: "easeIn" } }
+                ? {
+                    transform: "translateY(100%)",
+                    transition: { duration: 0.2, ease: "easeIn" },
+                  }
                 : { opacity: 0, scale: 0.98, transition: { duration: 0.12 } }
             }
             // A sheet travels, so it springs. A dialog only appears: see `pop`.
             transition={isSheet ? spring.move : pop}
           >
+            {isSheet && (
+              <SheetHandle
+                panel={panelRef}
+                // A locked sheet (cards being written) cannot close: it
+                // springs back instead.
+                onDismiss={() => {
+                  if (locked) return false;
+                  onClose();
+                  return true;
+                }}
+              />
+            )}
             {actions ? (
               // It sticks to the top edge of the panel, over the panel's own
               // padding (measured: with `top-0` it stopped a padding's
@@ -240,6 +266,84 @@ export function Dialog({
       )}
     </AnimatePresence>,
     document.body
+  );
+}
+
+/** How far down, or how fast, a sheet has to be pulled to close. */
+const PULL_CLOSE_PX = 96;
+const PULL_CLOSE_SPEED = 0.6; // px a millisecond
+
+/**
+ * The bar at the top of a sheet on a phone, and the strip around it, by
+ * which the sheet is pulled down to close, as sheets on a phone are. It moves
+ * the sheet by `translate`, which is separate from the `transform` the sheet
+ * slides in and out by, so a pull let go of part-way, or one that closes it,
+ * carries on from where the finger left it and never jumps.
+ */
+function SheetHandle({
+  panel,
+  onDismiss,
+}: {
+  panel: React.RefObject<HTMLDivElement | null>;
+  /** Closes the sheet; false when it will not close, and it springs back. */
+  onDismiss: () => boolean;
+}) {
+  const pull = useRef<{ y: number; at: number; dy: number; v: number } | null>(
+    null
+  );
+  const move = (dy: number) => {
+    const el = panel.current;
+    if (el) el.style.translate = dy ? `0 ${dy}px` : "";
+  };
+  return (
+    <div
+      aria-hidden="true"
+      // Over the top of the panel, not in its flow, so nothing moves for it.
+      // `touch-none`: a finger on it pulls the sheet and does not scroll.
+      className="absolute inset-x-0 top-0 z-20 flex h-6 touch-none justify-center pt-2"
+      onPointerDown={(e) => {
+        const el = panel.current;
+        if (!el || el.scrollTop > 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        el.style.transition = "none";
+        pull.current = { y: e.clientY, at: e.timeStamp, dy: 0, v: 0 };
+      }}
+      onPointerMove={(e) => {
+        const p = pull.current;
+        if (!p) return;
+        const raw = e.clientY - p.y;
+        // Down freely; up only a little, and harder the further it goes.
+        const dy = raw >= 0 ? raw : -Math.sqrt(-raw) * 2;
+        const dt = Math.max(1, e.timeStamp - p.at);
+        p.v = (dy - p.dy) / dt;
+        p.dy = dy;
+        p.at = e.timeStamp;
+        move(dy);
+      }}
+      onPointerUp={() => {
+        const p = pull.current;
+        pull.current = null;
+        if (!p) return;
+        const el = panel.current;
+        // Leaves from where it was let go: the slide out adds to it.
+        if ((p.dy > PULL_CLOSE_PX || p.v > PULL_CLOSE_SPEED) && onDismiss()) {
+          return;
+        }
+        if (el) {
+          el.style.transition =
+            "translate 220ms cubic-bezier(0.2, 0.9, 0.3, 1)";
+          move(0);
+        }
+      }}
+      onPointerCancel={() => {
+        pull.current = null;
+        const el = panel.current;
+        if (el) el.style.transition = "translate 220ms ease-out";
+        move(0);
+      }}
+    >
+      <span className="h-1 w-9 rounded-full bg-rule" />
+    </div>
   );
 }
 

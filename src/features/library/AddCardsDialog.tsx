@@ -185,6 +185,7 @@ export function AddCardsDialog({
       <div className="flex flex-col gap-5">
         {usable.length > 0 ? (
           <FilePicker
+            around="cards"
             label="From"
             files={usable}
             picked={picked}
@@ -193,7 +194,7 @@ export function AddCardsDialog({
           />
         ) : (
           <p className="text-body text-pencil">
-            This class has no material Lumi can read yet. Name a topic and Lumi
+            This class has no material Lumi can read. Name a topic and Lumi
             writes the cards from general knowledge, not from your course, so
             check them against what you were taught.
           </p>

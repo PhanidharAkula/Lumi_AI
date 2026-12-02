@@ -187,8 +187,8 @@ export default function Progress() {
       {nothingYet ? (
         <>
           <p className="mt-3 max-w-xl text-lead text-pencil">
-            Nothing to show yet. Review a few cards and this page fills in: your
-            streak, what you remember, and what's coming up.
+            Review a few cards and this page fills in: your streak, what you
+            remember, and what's coming up.
           </p>
           <div className="mt-7">
             <Button to="/today">Go to Today</Button>
@@ -251,7 +251,7 @@ export default function Progress() {
                   <Link
                     key={row.id}
                     to={`/library/${row.id}`}
-                    className="-mx-3 flex flex-col gap-0.5 rounded-control px-3 py-2.5 transition-colors duration-100 hover:bg-wash sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
+                    className="-mx-3 flex flex-col gap-0.5 rounded-control px-3 py-2.5 transition-colors duration-100 hover:bg-wash active:bg-wash sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
                   >
                     <span className="text-lead font-semibold text-ink">
                       <Highlight
@@ -286,7 +286,7 @@ export default function Progress() {
               <p className="mt-4 text-body text-ink">
                 {cards.some((c) => c.srs)
                   ? "Nothing comes due in the next week."
-                  : "Nothing is scheduled yet. A card gets its next date the first time you review it."}
+                  : "Nothing is scheduled. A card gets its next date the first time you review it."}
               </p>
             )}
           </section>
@@ -302,7 +302,7 @@ export default function Progress() {
                   <Link
                     key={quiz.id}
                     to={`/library/${quiz.class_id}/test?attempt=${quiz.id}`}
-                    className="-mx-3 flex items-baseline justify-between gap-6 rounded-control px-3 py-2.5 transition-colors duration-100 hover:bg-wash"
+                    className="-mx-3 flex items-baseline justify-between gap-6 rounded-control px-3 py-2.5 transition-colors duration-100 hover:bg-wash active:bg-wash"
                   >
                     <span className="min-w-0 truncate text-lead text-ink">
                       {classNameOf(quiz.class_id)}

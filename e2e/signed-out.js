@@ -56,7 +56,10 @@ const entersDemo = async (el, { page }) => {
     await page.evaluate(() => window.__here === true),
     "starting the demo loaded the page afresh"
   );
-  // And it is the sample data, there from the first drawing.
+  // And it is the sample data, there from the first drawing of Today: no
+  // empty Today on the way. (A loading frame before Today is drawn is not
+  // an empty Today, and Safari's engine is quick enough to land on one.)
+  await page.locator("main h1").first().waitFor({ timeout: 4000 });
   must(
     (await page.locator('main a[href^="/library/"]').count()) === 3,
     "the demo opened without its three classes"

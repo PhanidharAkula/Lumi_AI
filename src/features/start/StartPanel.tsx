@@ -155,8 +155,8 @@ export function StartPanel() {
         throw new GenerationError(
           "unreadable",
           stored.length > 0
-            ? "Lumi can't read that kind of file, so there are no cards yet. Add notes, slides or a PDF."
-            : "The files didn't upload, so there are no cards yet. Add them again here."
+            ? "Lumi can't read that kind of file, so it made no cards. Add notes, slides or a PDF."
+            : "The files didn't upload, so there are no cards. Add them again here."
         );
       }
 

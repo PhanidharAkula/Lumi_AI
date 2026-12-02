@@ -540,7 +540,7 @@ const Chat = ({
   const [chatHistory, setChatHistory] = useState<ChatHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   // The list of past chats could not be read. Not the same as there being
-  // none: the panel used to say "Nothing here yet" for both.
+  // none: the panel used to say "No past chats" for both.
   const [historyFailed, setHistoryFailed] = useState(false);
   // Opening a past chat fetches it first. The row shows it is on its way, and
   // the list stays up with a line of explanation if it doesn't arrive.
@@ -2869,7 +2869,7 @@ const Chat = ({
               </h2>
               <p className="mt-2 max-w-xl text-lead text-pencil">
                 {classIsEmpty
-                  ? "This class has no material Lumi can read yet, so answers come from general knowledge. Add your notes and Lumi answers from them."
+                  ? "This class has no material Lumi can read, so answers come from general knowledge. Add your notes and Lumi answers from them."
                   : attachedClass
                     ? "Lumi reads this class's material before answering, and tells you when the material doesn't cover the question."
                     : "Lumi explains ideas, works through problems with you, and answers from your own material when you attach a class."}
@@ -2890,7 +2890,7 @@ const Chat = ({
                       key={s}
                       type="button"
                       onClick={() => onSendStable(s, [])}
-                      className="rounded-control bg-wash px-3.5 py-2.5 text-left text-body text-ink transition-colors duration-100 hover:bg-rule"
+                      className="rounded-control bg-wash px-3.5 py-2.5 text-left text-body text-ink transition-colors duration-100 hover:bg-rule active:bg-rule"
                     >
                       {s}
                     </button>
@@ -2914,7 +2914,7 @@ const Chat = ({
                                 selectedFiles: c.files.map((f: any) => f.id),
                               })
                             }
-                            className="h-10 rounded-control bg-wash px-3.5 text-body font-semibold text-ink transition-colors duration-100 hover:bg-rule"
+                            className="h-10 rounded-control bg-wash px-3.5 text-body font-semibold text-ink transition-colors duration-100 hover:bg-rule active:bg-rule"
                           >
                             {c.name}
                           </button>
@@ -3021,8 +3021,7 @@ const Chat = ({
             className="mt-2 flex flex-wrap items-center gap-x-2 text-caption text-pencil"
             role="status"
           >
-            This chat isn't saved yet. Lumi will try again with your next
-            message.
+            This chat wasn't saved. Lumi will try again with your next message.
             <Button
               variant="quiet"
               size="sm"
@@ -3056,7 +3055,10 @@ const Chat = ({
         width="md"
       >
         {historyLoading && chatHistory.length === 0 ? (
-          <div className="flex justify-center py-6 text-pencil">
+          // Faded in after a moment, like every wait: the list is
+          // usually back before that, and a spinner there for a tenth of a
+          // second reads as a glitch.
+          <div className="flex animate-appear justify-center py-6 text-pencil">
             <Spinner label="Loading past chats" />
           </div>
         ) : chatHistory.length === 0 && historyFailed ? (
@@ -3077,7 +3079,7 @@ const Chat = ({
           </div>
         ) : chatHistory.length === 0 ? (
           <p className="text-body text-pencil">
-            Nothing here yet. Your conversations are saved as you go.
+            No past chats. Your conversations are saved as you go.
           </p>
         ) : (
           <>
@@ -3086,11 +3088,11 @@ const Chat = ({
                 Couldn't open that chat. Check your connection and try again.
               </p>
             )}
-            <ul className="-mx-2 flex max-h-[56dvh] flex-col overflow-y-auto">
+            <ul className="-mx-2 flex max-h-[56dvh] flex-col overflow-y-auto overscroll-contain">
               {chatHistory.map((conv) => (
                 <li
                   key={conv.id}
-                  className={`relative flex items-center gap-0.5 rounded-control pr-1 transition-colors duration-100 hover:bg-wash ${
+                  className={`relative flex items-center gap-0.5 rounded-control pr-1 transition-colors duration-100 hover:bg-wash active:bg-wash ${
                     conv.id === currentConversationId || conv.id === openingId
                       ? "bg-wash"
                       : ""

@@ -166,7 +166,7 @@ export function NewTestDialog({
           <p className="text-body text-pencil">
             {cards.length > 0
               ? `This class has no material Lumi can read, so the test is written from your ${cards.length} ${plural(cards.length, "card", "cards")}.`
-              : "A practice test is written from a class's material or its cards, and this class has neither yet."}
+              : "A practice test is written from a class's material or its cards, and this class has neither."}
           </p>
         ) : (
           <FilePicker

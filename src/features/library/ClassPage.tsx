@@ -37,7 +37,7 @@ function whatGoesWith(cards: number, files: number, tests: number): string {
     tests > 0 ? `${tests} ${plural(tests, "test", "tests")}` : "",
   ].filter(Boolean);
   if (parts.length === 0) {
-    return "It has no cards, files or tests yet. Any chats about it are deleted too. This can't be undone.";
+    return "It has no cards, files or tests. Any chats about it are deleted too. This can't be undone.";
   }
   const list =
     parts.length === 1
@@ -214,7 +214,7 @@ export default function ClassPage() {
           ? `${classRow.description.trim().replace(/[.!?]+$/, "")}. `
           : ""}
         {total === 0
-          ? "No cards yet."
+          ? "No cards."
           : `${memory!.remembered} of ${total} ${plural(total, "card", "cards")} remembered.`}
       </p>
 

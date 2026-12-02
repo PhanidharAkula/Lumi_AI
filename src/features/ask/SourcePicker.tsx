@@ -1,8 +1,8 @@
+import { SearchField } from "@ui/SearchField";
 import { useEffect, useState } from "react";
 import { CaretDown, Check, Minus } from "@phosphor-icons/react";
 import { Button } from "@ui/Button";
 import { Dialog } from "@ui/Dialog";
-import { Input } from "@ui/Field";
 import { Spinner } from "@ui/Spinner";
 import { plural } from "@features/shared/format";
 
@@ -182,36 +182,34 @@ export default function SourcePicker({
           )}
         </div>
       ) : material === "loading" ? (
-        <p className="flex items-center gap-3 text-body text-pencil">
+        <p className="flex animate-appear items-center gap-3 text-body text-pencil">
           <Spinner size={16} />
           Loading your classes
         </p>
       ) : classes.length === 0 ? (
         <p className="text-body text-pencil">
-          You don't have any classes yet. Create one in the library and add your
+          You don't have any classes. Create one in the library and add your
           material to it.
         </p>
       ) : (
         <>
           {classes.length > 5 && (
             <div className="mb-3">
-              <Input
+              <SearchField
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={setSearch}
                 placeholder="Find a class or file"
-                aria-label="Find a class or file"
-                autoComplete="off"
               />
             </div>
           )}
-          <ul className="-mx-2 flex max-h-[46dvh] flex-col overflow-y-auto">
+          <ul className="-mx-2 flex max-h-[46dvh] flex-col overflow-y-auto overscroll-contain">
             {shown.map((c) => {
               const list = c.files ?? [];
               const empty = list.length === 0;
               const expanded = open.has(c.id) || !!term;
               return (
                 <li key={c.id}>
-                  <div className="flex items-center rounded-control hover:bg-wash">
+                  <div className="flex items-center rounded-control hover:bg-wash active:bg-wash">
                     <button
                       type="button"
                       role="checkbox"
@@ -258,7 +256,7 @@ export default function SourcePicker({
                             role="checkbox"
                             aria-checked={files.has(f.id)}
                             onClick={() => toggleFile(f.id)}
-                            className="flex min-h-10 w-full items-center gap-3 rounded-control px-2 text-left hover:bg-wash"
+                            className="flex min-h-10 w-full items-center gap-3 rounded-control px-2 text-left hover:bg-wash active:bg-wash"
                           >
                             <Box state={files.has(f.id) ? "on" : "off"} />
                             <span className="min-w-0 flex-1 truncate text-body">

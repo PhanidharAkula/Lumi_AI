@@ -1,3 +1,4 @@
+import { LegalLinks } from "@features/shared/LegalLinks";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@shared/lib/supabaseClient";
@@ -229,74 +230,68 @@ export default function Settings() {
           const selected = theme === t.id;
           const locked = t.pro && !isPro;
           return (
-            <button
-              key={t.id}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              aria-label={locked ? `${t.label} (locked)` : t.label}
-              onClick={() => (locked ? setThemeSoon(true) : setTheme(t.id))}
-              className={`flex flex-col gap-2 rounded-control p-2 text-left transition-colors duration-100 ${
-                selected
-                  ? "bg-ink text-paper"
-                  : "bg-(--soft) text-ink hover:bg-rule"
-              }`}
-            >
-              <span
-                aria-hidden
-                className="flex h-12 items-center gap-1.5 rounded-[0.375rem] px-2"
-                style={{
-                  background: t.paper,
-                  border: "1px solid rgb(0 0 0 / 0.08)",
-                }}
+            <div key={t.id} className="flex flex-col gap-1">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-label={locked ? `${t.label} (locked)` : t.label}
+                onClick={() => (locked ? setThemeSoon(true) : setTheme(t.id))}
+                className={`flex flex-col gap-2 rounded-control p-2 text-left transition-colors duration-100 ${
+                  selected
+                    ? "bg-ink text-paper"
+                    : "bg-(--soft) text-ink hover:bg-rule active:bg-rule"
+                }`}
               >
                 <span
-                  className="h-3 w-7 rounded-[0.2rem]"
-                  style={{ background: t.marker }}
-                />
-                <span
-                  className="h-1.5 flex-1 rounded-full"
-                  style={{ background: t.ink, opacity: 0.85 }}
-                />
-              </span>
-              <span className="flex items-center justify-between gap-1 px-0.5 text-caption font-semibold">
-                {t.label}
-                {locked && <Lock size={14} aria-hidden />}
-              </span>
-            </button>
+                  aria-hidden
+                  className="flex h-12 items-center gap-1.5 rounded-[0.375rem] px-2"
+                  style={{
+                    background: t.paper,
+                    border: "1px solid rgb(0 0 0 / 0.08)",
+                  }}
+                >
+                  <span
+                    className="h-3 w-7 rounded-[0.2rem]"
+                    style={{ background: t.marker }}
+                  />
+                  <span
+                    className="h-1.5 flex-1 rounded-full"
+                    style={{ background: t.ink, opacity: 0.85 }}
+                  />
+                </span>
+                <span className="flex items-center justify-between gap-1 px-0.5 text-caption font-semibold">
+                  {t.label}
+                  {locked && <Lock size={14} aria-hidden />}
+                </span>
+              </button>
+              {/* Under a locked theme, its own Preview: a look at it for a
+                few seconds. In the same cell, so it stays under its theme
+                however the grid wraps (on a phone it used to sit in a row of
+                its own, under all six). */}
+              {locked && (
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  aria-label={
+                    look?.id === t.id
+                      ? `Previewing ${t.label}, ${look.left} seconds left`
+                      : `Preview ${t.label}`
+                  }
+                  disabled={look !== null && look.id !== t.id}
+                  onClick={() =>
+                    setLook(look?.id === t.id ? null : { id: t.id, left: 5 })
+                  }
+                >
+                  <span className="tnum">
+                    {look?.id === t.id ? look.left : "Preview"}
+                  </span>
+                </Button>
+              )}
+            </div>
           );
         })}
       </div>
-      {/* Under each locked theme, in step with the row above: a look at it
-          for a few seconds. */}
-      {themes.some((t) => t.pro && !isPro) && (
-        <div className="mt-2 grid max-w-2xl grid-cols-2 gap-2 sm:grid-cols-6">
-          {themes.map((t) =>
-            t.pro && !isPro ? (
-              <Button
-                key={t.id}
-                variant="quiet"
-                size="sm"
-                aria-label={
-                  look?.id === t.id
-                    ? `Previewing ${t.label}, ${look.left} seconds left`
-                    : `Preview ${t.label}`
-                }
-                disabled={look !== null && look.id !== t.id}
-                onClick={() =>
-                  setLook(look?.id === t.id ? null : { id: t.id, left: 5 })
-                }
-              >
-                <span className="tnum">
-                  {look?.id === t.id ? look.left : "Preview"}
-                </span>
-              </Button>
-            ) : (
-              <span key={t.id} className="max-sm:hidden" />
-            )
-          )}
-        </div>
-      )}
       <ComingSoon
         open={themeSoon}
         onClose={() => setThemeSoon(false)}
@@ -318,7 +313,7 @@ export default function Settings() {
           <div
             role="radiogroup"
             aria-labelledby="voice-label"
-            className="mt-1.5 flex max-w-xs gap-1.5"
+            className="mt-1.5 grid max-w-2xl grid-cols-2 gap-2 sm:max-w-xs sm:gap-1.5"
           >
             {(["female", "male"] as const).map((v) => {
               const selected = isPro && voice === v;
@@ -349,7 +344,7 @@ export default function Settings() {
                   className={`flex h-10 flex-1 items-center justify-center gap-1.5 rounded-control px-3 text-body font-semibold transition-colors duration-100 pointer-coarse:h-11 ${
                     selected
                       ? "bg-ink text-paper"
-                      : "bg-(--soft) text-ink hover:bg-rule"
+                      : "bg-(--soft) text-ink hover:bg-rule active:bg-rule"
                   }`}
                 >
                   {label}
@@ -536,13 +531,13 @@ export default function Settings() {
               <p className="text-body text-pencil">
                 {deletionOn
                   ? "This removes your classes, files, cards, tests and chats for good."
-                  : "Account deletion is turned off for the moment. Write to support and we'll take care of it."}
+                  : "To delete your account, write to support and we'll take care of it."}
               </p>
               <div className="mt-4">
                 {deletionOn ? (
                   <Button
                     variant="quiet"
-                    className="text-red hover:bg-red-wash"
+                    className="text-red hover:bg-red-wash active:bg-red-wash"
                     onClick={() => setConfirming(true)}
                   >
                     Delete my account
@@ -557,6 +552,8 @@ export default function Settings() {
           )}
         </>
       )}
+
+      <LegalLinks />
 
       <ConfirmDialog
         open={confirming}

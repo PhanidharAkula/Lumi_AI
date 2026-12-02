@@ -210,7 +210,7 @@ export function AnswerCardsDialog({
                 return (
                   <label
                     key={c.id}
-                    className={`${row} cursor-pointer hover:bg-wash`}
+                    className={`${row} cursor-pointer hover:bg-wash active:bg-wash`}
                   >
                     <input
                       type="radio"

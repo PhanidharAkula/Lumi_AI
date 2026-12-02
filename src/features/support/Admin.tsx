@@ -1,3 +1,4 @@
+import { SearchField } from "@ui/SearchField";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DotsThree, DownloadSimple } from "@phosphor-icons/react";
@@ -39,7 +40,7 @@ import {
 import { Button, IconButton } from "@ui/Button";
 import { Choice } from "@ui/Choice";
 import { ConfirmDialog } from "@ui/Dialog";
-import { Input, Textarea } from "@ui/Field";
+import { Textarea } from "@ui/Field";
 import { Menu, MenuItem } from "@ui/Menu";
 import { Select } from "@ui/Select";
 import { PageSpinner } from "@ui/PageSpinner";
@@ -186,7 +187,7 @@ function Overview({
         <h2 className="text-title font-bold">Where people stop</h2>
         <p className="mt-1 text-body text-pencil">
           {total === 0
-            ? "No sign-ups yet."
+            ? "No sign-ups."
             : lostAtWorst > 0
               ? `The biggest drop: ${lostAtWorst} ${plural(lostAtWorst, "person", "people")} ${
                   steps[worst - 1]!.did
@@ -241,7 +242,7 @@ function Overview({
             </h2>
             <p className="tnum mt-1 text-body text-pencil">
               {asked.total === 0
-                ? "Nothing has been counted yet."
+                ? "Nothing has been counted."
                 : `${count(asked.questions)} ${plural(asked.questions, "question", "questions")} in chat, ${count(asked.cards)} ${plural(asked.cards, "set", "sets")} of cards, ${count(asked.tests)} practice ${plural(asked.tests, "test", "tests")} and ${count(asked.marked)} ${plural(asked.marked, "round", "rounds")} of marking.`}
             </p>
             <p className="mt-3 text-caption text-pencil">
@@ -273,7 +274,7 @@ function Overview({
           {stored > PROJECT_STORAGE_BYTES ? "More than" : "Of"} the{" "}
           {PROJECT_STORAGE_LABEL} the storage plan holds for everyone together.{" "}
           {keeping.length === 0
-            ? "Nobody has added a file yet."
+            ? "Nobody has added a file."
             : `${keeping.length} ${plural(keeping.length, "person keeps", "people keep")} files, and the most one keeps is ${usedLabel(most)}.`}
           {overLimit > 0 &&
             ` ${overLimit} ${plural(overLimit, "is", "are")} over the ${MAX_STORAGE_LABEL} each person may keep.`}
@@ -475,12 +476,10 @@ function People({
       {/* The search takes the width of the page, and the filters the line
           under it. Side by side they filled a line and two thirds of the
           next, with a ragged right edge on both. */}
-      <Input
+      <SearchField
         value={search}
-        onChange={(e) => setSearch(e.target.value)}
+        onChange={setSearch}
         placeholder="Find by name or email"
-        aria-label="Find by name or email"
-        autoComplete="off"
         compact
       />
       <div className="mt-2 flex flex-wrap items-end gap-2">
@@ -539,7 +538,7 @@ function People({
           onClick={() => exportCsv(rows)}
           // At the far end of the line: it acts on the list, where the
           // others beside it narrow or order it.
-          className="ml-auto flex h-10 items-center gap-2 rounded-control bg-(--soft) pl-3 pr-3.5 text-field text-ink transition-colors duration-100 hover:bg-rule pointer-coarse:h-11"
+          className="flex h-10 sm:ml-auto items-center gap-2 rounded-control bg-(--soft) pl-3 pr-3.5 text-field text-ink transition-colors duration-100 hover:bg-rule active:bg-rule pointer-coarse:h-11"
         >
           <DownloadSimple size={16} className="shrink-0 text-pencil" />
           Export CSV
@@ -763,7 +762,7 @@ function Messages({
                 {t.email && (
                   <a
                     href={`mailto:${t.email}?subject=${encodeURIComponent(`Re: ${t.subject}`)}`}
-                    className="inline-flex h-8 items-center rounded-control px-3 text-caption font-semibold text-ink hover:bg-wash pointer-coarse:h-10"
+                    className="inline-flex h-8 items-center rounded-control px-3 text-caption font-semibold text-ink hover:bg-wash active:bg-wash pointer-coarse:h-10"
                   >
                     Reply by email
                   </a>
@@ -949,6 +948,7 @@ function ControlsForm({ initial }: { initial: AppSettings }) {
           hint="Shown at the top of everyone's Today page until they dismiss it. Leave empty for none."
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
+          placeholder="Practice tests can have up to 30 questions."
           maxLength={400}
         />
         <div className="mt-3">

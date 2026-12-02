@@ -1,3 +1,4 @@
+import { copyText } from "@shared/lib/clipboard";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { getInAppBrowserName, getPlatform } from "@shared/lib/inAppBrowser";
@@ -17,14 +18,9 @@ export default function OpenInBrowser() {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(url);
+      await copyText(url);
     } catch {
-      const input = document.createElement("input");
-      input.value = url;
-      document.body.appendChild(input);
-      input.select();
-      document.execCommand("copy");
-      input.remove();
+      return;
     }
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);
