@@ -1,3 +1,4 @@
+import { LumiStoppedNote, useLumiStopped } from "@features/shared/LumiStopped";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCreateDeck } from "@data/queries";
 import {
@@ -151,6 +152,9 @@ export function AddCardsDialog({
     }
   };
 
+  // Paused for everyone, or turned off for this account, by an admin.
+  const stopped = useLumiStopped();
+
   const cancel = () => {
     if (busy) abort.current?.abort();
     else onClose();
@@ -168,7 +172,11 @@ export function AddCardsDialog({
           <Button variant="quiet" onClick={cancel}>
             {busy ? "Stop" : "Cancel"}
           </Button>
-          <Button onClick={() => void run()} loading={busy} disabled={!ready}>
+          <Button
+            onClick={() => void run()}
+            loading={busy}
+            disabled={!ready || !!stopped}
+          >
             {busy
               ? stage === "reading"
                 ? "Reading"
@@ -183,6 +191,7 @@ export function AddCardsDialog({
       }
     >
       <div className="flex flex-col gap-5">
+        <LumiStoppedNote />
         {usable.length > 0 ? (
           <FilePicker
             around="cards"

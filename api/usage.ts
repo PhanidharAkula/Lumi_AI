@@ -36,12 +36,12 @@ export default async function handler(req: any, res: any): Promise<void> {
   // The person's own day (see _day.ts), from one reading of the clock: what
   // was used on it, and when it ends.
   const today = weekFor(zoneOf(req), Date.now());
-  // "?fresh=1": the plan was changed a moment ago (an admin's switch, later
-  // a subscription), and the limit that goes with it is wanted now, not
-  // within the minute the plan is otherwise kept for. Read first, so the
-  // limit below is the new plan's, and so is the next question's.
-  const fresh = /[?&]fresh=1\b/.test(String(req.url ?? ""));
-  const standing = await planOf(auth.userId, auth.token, fresh);
+  // Always read now, not from the copy kept for a minute: a plan changed a
+  // moment ago (the screens ask with "?fresh=1" then) must show its limit,
+  // and this is how the screens learn that the account has been blocked.
+  // Read first, so the limit below is the new plan's, and so is the next
+  // question's.
+  const standing = await planOf(auth.userId, auth.token, true);
   const [used, limit] = await Promise.all([
     getDailyTokens(auth.meterId ?? auth.userId, today.day),
     getDailyTokenLimit(auth.token, auth.userId),
@@ -58,6 +58,9 @@ export default async function handler(req: any, res: any): Promise<void> {
     limit,
     remaining: Math.max(0, limit - used),
     pro: standing.pro,
+    // Turned off for this account by an admin: the screens say so where
+    // Lumi would be asked, instead of letting the person find out by asking.
+    blocked: standing.blocked,
     day: today.day,
     resetsAt: today.resetsAt,
     resetsIn: today.resetsIn,

@@ -20,7 +20,7 @@ import { IconButton } from "@ui/Button";
 import { ConfirmDialog } from "@ui/Dialog";
 import { Spinner } from "@ui/Spinner";
 import { toast } from "@ui/Toast";
-import { fileSize, shortDate, uploadOutcome } from "@features/shared/format";
+import { datesFor, fileSize, uploadOutcome } from "@features/shared/format";
 import { useUrlState } from "@shared/hooks/useUrlState";
 import { FileDrop } from "./FileDrop";
 import { FileViewer } from "./FileViewer";
@@ -230,14 +230,19 @@ export function MaterialsTab({ classRow, files, onMakeCards }: Props) {
                         </span>
                       )}
                       <span className="tnum block text-caption text-pencil sm:hidden">
-                        Added {shortDate(file.created_at)}
+                        Added{" "}
+                        {datesFor(files.map((f) => f.created_at))(
+                          file.created_at
+                        )}
                       </span>
                     </span>
                     <span className="tnum w-20 shrink-0 text-right text-body text-pencil max-sm:hidden">
                       {fileSize(file.size)}
                     </span>
                     <span className="tnum w-24 shrink-0 text-right text-body text-pencil max-sm:hidden">
-                      {shortDate(file.created_at)}
+                      {datesFor(files.map((f) => f.created_at))(
+                        file.created_at
+                      )}
                     </span>
                   </button>
                   <IconButton

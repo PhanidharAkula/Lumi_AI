@@ -32,6 +32,8 @@ export interface TokenBudget {
   /** The zone it was asked with. A reading asked from another zone is for
    *  another day, perhaps. */
   zone?: string | null;
+  /** An admin has turned Lumi off for this account (Admin, People). */
+  blocked?: boolean;
 }
 
 const count = (value: unknown): number | null =>
@@ -58,6 +60,7 @@ export function fromServer(
     zone,
   };
   if (typeof data.day === "string") reading.day = data.day;
+  if (data.blocked === true) reading.blocked = true;
   const ahead = count(data.resetsIn);
   if (ahead !== null && ahead > 0) reading.due = arrived + ahead * 1000;
   if (
@@ -86,6 +89,7 @@ export function fromKept(kept: unknown): TokenBudget | null {
   const due = count(data.due);
   if (due !== null) reading.due = due;
   if (typeof data.zone === "string") reading.zone = data.zone;
+  if (data.blocked === true) reading.blocked = true;
   return reading;
 }
 
@@ -106,6 +110,8 @@ export function asOf(reading: TokenBudget, at: number): TokenBudget {
     limit: reading.limit,
     remaining: reading.limit,
     zone: reading.zone,
+    // A new week does not lift a block.
+    ...(reading.blocked ? { blocked: true } : {}),
   };
 }
 

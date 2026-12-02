@@ -1,5 +1,6 @@
 import { LegalLinks } from "@features/shared/LegalLinks";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { CaretDown } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePageMeta } from "@shared/hooks/usePageMeta";
 import {
@@ -12,7 +13,7 @@ import { Button } from "@ui/Button";
 import { Choice } from "@ui/Choice";
 import { Input, Textarea } from "@ui/Field";
 import { toast } from "@ui/Toast";
-import { shortDate } from "@features/shared/format";
+import { datesFor } from "@features/shared/format";
 
 type Category = "general" | "bug" | "feature";
 
@@ -29,6 +30,9 @@ function readDraft(): {
     return null;
   }
 }
+
+/** Where this browser keeps whether "Your messages" is open. */
+const MINE_OPEN = "lumi:help-messages-open";
 
 const STATUS: Record<SupportTicket["status"], string> = {
   open: "Received",
@@ -62,6 +66,24 @@ export default function Support() {
   const client = useQueryClient();
   // A message part-written survives a refresh (kept for this tab only, and
   // cleared once it is sent).
+  // Whether "Your messages" is open: open unless this browser was left
+  // with it folded.
+  const mineId = useId();
+  const [showMine, setShowMineState] = useState(() => {
+    try {
+      return localStorage.getItem(MINE_OPEN) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const setShowMine = (open: boolean) => {
+    setShowMineState(open);
+    try {
+      localStorage.setItem(MINE_OPEN, open ? "1" : "0");
+    } catch {
+      /* storage blocked: it folds for this visit only */
+    }
+  };
   const [draft] = useState(readDraft);
   const [category, setCategory] = useState<Category>(
     draft?.category ?? "general"
@@ -215,24 +237,64 @@ export default function Support() {
 
       {tickets.length > 0 && (
         <section className="mt-14" aria-label="Your messages">
-          <h2 className="text-title font-bold">Your messages</h2>
-          <ul className="mt-3 flex flex-col gap-5">
-            {tickets.map((t) => (
-              <li key={t.id}>
-                <div className="flex items-baseline justify-between gap-4">
-                  <p className="min-w-0 truncate text-lead font-semibold text-ink">
-                    {t.subject}
-                  </p>
-                  <p className="tnum shrink-0 text-body text-pencil">
-                    {STATUS[t.status] ?? t.status}, {shortDate(t.created_at)}
-                  </p>
-                </div>
-                <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-body text-pencil">
-                  {t.message}
-                </p>
-              </li>
-            ))}
-          </ul>
+          <h2 className="text-title font-bold">
+            {/* Folds away, and this browser remembers which way it was
+                left. Open the first time. */}
+            <button
+              type="button"
+              aria-expanded={showMine}
+              aria-controls={mineId}
+              onClick={() => setShowMine(!showMine)}
+              className="-mx-2 flex items-center gap-2 rounded-control px-2 py-1 hover:bg-wash active:bg-wash"
+            >
+              Your messages
+              <span className="tnum text-lead font-normal text-pencil">
+                {tickets.length}
+              </span>
+              <CaretDown
+                size={18}
+                weight="bold"
+                className={`text-pencil transition-transform duration-150 ${
+                  showMine ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+          </h2>
+          <div id={mineId} hidden={!showMine}>
+            {/* One message to a row, between rules: when it was sent above
+              the subject, and where it stands in a label of its own on the
+              right. */}
+            <ul className="mt-4 divide-y divide-rule border-y border-rule">
+              {tickets.map((t) => (
+                <li
+                  key={t.id}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-6 py-5"
+                >
+                  <div className="min-w-0">
+                    <p className="tnum text-caption text-pencil">
+                      Sent{" "}
+                      {datesFor(tickets.map((m) => m.created_at))(t.created_at)}
+                    </p>
+                    <p className="mt-0.5 text-lead font-semibold text-ink wrap-anywhere">
+                      {t.subject}
+                    </p>
+                    <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-body text-pencil wrap-anywhere">
+                      {t.message}
+                    </p>
+                  </div>
+                  <span
+                    className={`mt-0.5 shrink-0 rounded-full px-2.5 py-1 text-caption font-semibold ${
+                      t.status === "resolved"
+                        ? "bg-(--soft) text-pencil"
+                        : "on-wash bg-wash text-ink"
+                    }`}
+                  >
+                    {STATUS[t.status] ?? t.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
       )}
 

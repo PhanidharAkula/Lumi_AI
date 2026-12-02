@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@shared/lib/supabaseClient";
 import { usePageMeta } from "@shared/hooks/usePageMeta";
+import { useQuery } from "@tanstack/react-query";
 import { rememberReturn } from "@data/returnTo";
+import { fetchSignupsOpen } from "@data/settings";
 import { Button } from "@ui/Button";
 import { ThemeToggle } from "@ui/ThemeToggle";
 import { Wordmark } from "@ui/Wordmark";
@@ -35,6 +37,12 @@ export default function Login() {
   const location = useLocation();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Closed by an admin (Admin, Controls): said before anyone tries.
+  const { data: signupsOpen = true } = useQuery({
+    queryKey: ["signups-open"],
+    queryFn: fetchSignupsOpen,
+    staleTime: 60_000,
+  });
 
   // Where the person was headed before they were asked to sign in. Kept across
   // the round trip to Google, which reloads the page.
@@ -83,8 +91,9 @@ export default function Login() {
         <div className="w-full max-w-md">
           <h1 className="text-heading font-bold lg:text-display">Sign in</h1>
           <p className="mt-3 text-lead text-pencil">
-            Lumi uses your Google account, so there's no new password. First
-            time here? The same button creates your account.
+            {signupsOpen
+              ? "Lumi uses your Google account, so there's no new password. First time here? The same button creates your account."
+              : "Lumi uses your Google account, so there's no new password. New accounts are closed, so this is for people who already have one."}
           </p>
 
           {error && (

@@ -1,3 +1,4 @@
+import { LumiStoppedNote, useLumiStopped } from "@features/shared/LumiStopped";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   GenerationError,
@@ -134,6 +135,9 @@ export function NewTestDialog({
     }
   };
 
+  // Paused for everyone, or turned off for this account, by an admin.
+  const stopped = useLumiStopped();
+
   const cancel = () => {
     if (busy) abort.current?.abort();
     else onClose();
@@ -151,7 +155,11 @@ export function NewTestDialog({
           <Button variant="quiet" onClick={cancel}>
             {busy ? "Stop" : "Cancel"}
           </Button>
-          <Button onClick={() => void run()} loading={busy} disabled={!ready}>
+          <Button
+            onClick={() => void run()}
+            loading={busy}
+            disabled={!ready || !!stopped}
+          >
             {busy
               ? stage === "reading"
                 ? "Reading"
@@ -162,6 +170,7 @@ export function NewTestDialog({
       }
     >
       <div className="flex flex-col gap-5">
+        <LumiStoppedNote />
         {fromCards ? (
           <p className="text-body text-pencil">
             {cards.length > 0

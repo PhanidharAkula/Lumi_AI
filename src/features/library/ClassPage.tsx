@@ -15,7 +15,7 @@ import { toast } from "@ui/Toast";
 import { usePageMeta } from "@shared/hooks/usePageMeta";
 import { useUrlChoice, useUrlState } from "@shared/hooks/useUrlState";
 import { useBack } from "@app/origin";
-import { plural } from "@features/shared/format";
+import { fullDate, plural } from "@features/shared/format";
 import { writeDraft } from "@features/test/draft";
 import { NewTestDialog } from "@features/test/NewTestDialog";
 import { CardsTab } from "./CardsTab";
@@ -213,6 +213,9 @@ export default function ClassPage() {
         {classRow.description
           ? `${classRow.description.trim().replace(/[.!?]+$/, "")}. `
           : ""}
+        {/* What the class is (its code, when it was made), then how it
+            stands: the figure that changes, next to the Review button. */}
+        {classRow.created_at && `Created ${fullDate(classRow.created_at)}. `}
         {total === 0
           ? "No cards."
           : `${memory!.remembered} of ${total} ${plural(total, "card", "cards")} remembered.`}

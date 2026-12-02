@@ -16,7 +16,10 @@ import { getAuthedUser } from "./_auth.js";
 import { dayFor, weekFor, zoneOf } from "./_day.js";
 import {
   addDailyTokens,
+  aiPaused,
   countCall,
+  noteMeter,
+  stoppedFor,
   admit,
   dailyTotal,
   getDailyTokenLimit,
@@ -208,7 +211,16 @@ export default async function handler(req: any, res: any): Promise<void> {
 
   // The week the call is counted in and charged to: the limit is weekly.
   const week = weekFor(zoneOf(req), Date.now());
-  const account = await planOf(auth.userId, auth.token);
+  const [account, paused] = await Promise.all([
+    // Read now, not from the last minute's copy: a block has to stop the
+    // very next call (it took up to a minute, measured by the owner).
+    planOf(auth.userId, auth.token, true),
+    aiPaused(auth.token),
+  ]);
+  // Stopped by an admin (Admin, Controls and People): for everyone, or for
+  // this one account. Before anything is read or held.
+  const stopped = stoppedFor(account, paused);
+  if (stopped) return sendJson(res, 403, stopped);
 
   let plan: Plan;
   try {
@@ -283,7 +295,11 @@ export default async function handler(req: any, res: any): Promise<void> {
 
   // One more call Lumi was asked to make (see the admin overview). Started
   // now and not waited for until the answer is done, so it adds no delay.
-  const counted = countCall(plan.job);
+  // With it, whose allowance this account draws on (see giveWeekBack).
+  const counted = Promise.all([
+    countCall(plan.job),
+    noteMeter(auth.userId, who, week.day),
+  ]);
   try {
     await answer(res, plan, apiKey, who, week.day);
   } finally {

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   pro: true,
+  paused: false,
+  blocked: false,
   used: 0 as number | null,
   added: [] as { who: string; seconds: number; week: string }[],
   counted: [] as string[],
@@ -13,8 +15,14 @@ vi.mock("../api/_auth.js", () => ({
       ? { ok: true, userId: "user-1", token: "t" }
       : { ok: false, status: 401 },
 }));
-vi.mock("../api/_ratelimit.js", () => ({
-  planOf: async () => ({ admin: false, pro: state.pro }),
+vi.mock("../api/_ratelimit.js", async (actual) => ({
+  stoppedFor: ((await actual()) as any).stoppedFor,
+  aiPaused: async () => state.paused,
+  planOf: async () => ({
+    admin: false,
+    pro: state.pro,
+    blocked: state.blocked,
+  }),
   getListenSeconds: async () => state.used,
   addListenSeconds: async (who: string, seconds: number, week: string) => {
     state.added.push({ who, seconds, week });
@@ -77,6 +85,30 @@ afterEach(() => {
 });
 
 describe("an answer read aloud", () => {
+  it("speaks for nobody while Lumi is paused or the account is blocked, but still says the time left", async () => {
+    for (const [paused, blocked, code] of [
+      [true, false, "ai_paused"],
+      [false, true, "blocked"],
+    ] as const) {
+      state.paused = paused;
+      state.blocked = blocked;
+      const res = makeResponse();
+      await handler(ask("Osmosis is the movement of water."), res);
+      expect(res.statusCode).toBe(403);
+      expect(JSON.parse(res.body).code).toBe(code);
+      const readout = makeResponse();
+      await handler(
+        { method: "GET", headers: { authorization: "Bearer t" } },
+        readout
+      );
+      expect(readout.statusCode).toBe(200);
+    }
+    expect(voice).not.toHaveBeenCalled();
+    expect(state.added).toEqual([]);
+    state.paused = false;
+    state.blocked = false;
+  });
+
   it("is for someone signed in, on Pro, and nothing is spoken for anyone else", async () => {
     const nobody = makeResponse();
     await handler(

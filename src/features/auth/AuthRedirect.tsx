@@ -5,7 +5,7 @@ import { supabase } from "@shared/lib/supabaseClient";
 import { detectRegion } from "@shared/utils/region";
 import { warmStudy } from "@data/queries";
 import { takeReturn } from "@data/returnTo";
-import { adminQuery, settingsQuery } from "@data/settings";
+import { adminQuery, fetchSignupsOpen, settingsQuery } from "@data/settings";
 import { Button } from "@ui/Button";
 import { Spinner } from "@ui/Spinner";
 
@@ -50,7 +50,9 @@ async function firstScreen(client: QueryClient, userId: string) {
 export default function AuthRedirect() {
   const navigate = useNavigate();
   const client = useQueryClient();
-  const [failed, setFailed] = useState(false);
+  // "closed": Google's sign-in came back without an account because new
+  // accounts are closed (script 37 refused it).
+  const [failed, setFailed] = useState<false | "failed" | "closed">(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,7 +63,20 @@ export default function AuthRedirect() {
 
     void (async () => {
       try {
-        if (query.get("error") || hash.get("error")) throw new Error("denied");
+        const error = query.get("error") || hash.get("error");
+        if (error) {
+          // The sign-in service says only that the account could not be
+          // saved. Whether that was sign-ups being closed is asked.
+          const said =
+            query.get("error_description") ||
+            hash.get("error_description") ||
+            "";
+          if (/saving new user/i.test(said) && !(await fetchSignupsOpen())) {
+            if (!cancelled) setFailed("closed");
+            return;
+          }
+          throw new Error("denied");
+        }
 
         // The SDK reads the tokens in the address by itself as it starts,
         // and `getSession` waits for that. This screen used to hand it the
@@ -92,7 +107,7 @@ export default function AuthRedirect() {
         await firstScreen(client, session.user.id);
         if (!cancelled) navigate(takeReturn() ?? "/today", { replace: true });
       } catch {
-        if (!cancelled) setFailed(true);
+        if (!cancelled) setFailed("failed");
       }
     })();
 
@@ -103,7 +118,20 @@ export default function AuthRedirect() {
 
   return (
     <div className="safe-gutter flex min-h-dvh items-center justify-center">
-      {failed ? (
+      {failed === "closed" ? (
+        <div className="w-full max-w-md">
+          <h1 className="text-heading font-bold">New accounts are closed</h1>
+          <p className="mt-3 text-lead text-pencil">
+            No account was made with that Google account. If you already use
+            Lumi, sign in with the Google account you use it with.
+          </p>
+          <div className="mt-7">
+            <Button to="/login" replace>
+              Back to sign in
+            </Button>
+          </div>
+        </div>
+      ) : failed ? (
         <div className="w-full max-w-md">
           <h1 className="text-heading font-bold">Sign-in didn't finish</h1>
           <p className="mt-3 text-lead text-pencil">

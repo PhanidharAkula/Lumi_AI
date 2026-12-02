@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   count,
+  datesFor,
   fileSize,
   greeting,
   LOCALE,
@@ -68,6 +69,24 @@ describe("shortDate", () => {
     expect(shortDate(new Date(thisYear - 2, 5, 4).getTime())).toContain(
       String(thisYear - 2)
     );
+  });
+});
+
+describe("datesFor", () => {
+  const year = new Date().getFullYear();
+  const now = new Date(year, 1, 3).getTime();
+  const old = new Date(year - 1, 9, 26).getTime();
+
+  it("writes a list of this year's dates short", () => {
+    const date = datesFor([now, now]);
+    expect(date(now)).not.toMatch(/\d{4}/);
+  });
+
+  it("gives every date its year once one is from another year", () => {
+    // "Nov 29" beside "Oct 26, 2025" read as two kinds of date.
+    const date = datesFor([now, old, null]);
+    expect(date(now)).toContain(String(year));
+    expect(date(old)).toContain(String(year - 1));
   });
 });
 

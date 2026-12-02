@@ -1,3 +1,4 @@
+import { LumiStoppedNote } from "@features/shared/LumiStopped";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -37,7 +38,7 @@ import { PageSpinner } from "@ui/PageSpinner";
 import { Spinner } from "@ui/Spinner";
 import { toast } from "@ui/Toast";
 import { spring } from "@ui/motion";
-import { shortDate } from "@features/shared/format";
+import { datesFor } from "@features/shared/format";
 import {
   buildHistory,
   dialogue,
@@ -2990,6 +2991,7 @@ const Chat = ({
           onEdit={() => setShowTagSelector(true)}
           onClear={handleClearAll}
         />
+        <LumiStoppedNote className="page-column mb-3" />
         <Composer
           onSendMessage={onSendStable}
           loading={loading}
@@ -3130,7 +3132,9 @@ const Chat = ({
                         </span>
                         <span className="block truncate text-caption text-pencil">
                           {conv.classes?.name ? `${conv.classes.name}, ` : ""}
-                          {shortDate(conv.updated_at || conv.created_at)}
+                          {datesFor(
+                            chatHistory.map((c) => c.updated_at || c.created_at)
+                          )(conv.updated_at || conv.created_at)}
                         </span>
                       </button>
                       {/* While a chat is on its way its two buttons step aside

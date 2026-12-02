@@ -1327,6 +1327,48 @@ await state(
 );
 await extra(
   "help",
+  "Your messages is open the first time, folds with its heading, and is left the way it was on the next visit",
+  async () => {
+    mock.reset({});
+    mock.tables.support_tickets.push({
+      id: "mine",
+      user_id: USER,
+      email: "admin@example.test",
+      category: "bug",
+      subject: "Cards not saving",
+      message: "I made ten cards and five are missing.",
+      status: "open",
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    await freshStart(page);
+    await page.goto(BASE + "/support");
+    const fold = page.getByRole("button", { name: /^Your messages 1$/ });
+    await fold.waitFor({ timeout: 8000 });
+    const listed = () => page.getByText("Cards not saving").isVisible();
+    must(
+      (await fold.getAttribute("aria-expanded")) === "true" && (await listed()),
+      "it does not start open"
+    );
+    await fold.click();
+    must(
+      (await fold.getAttribute("aria-expanded")) === "false" &&
+        !(await listed()),
+      "it did not fold"
+    );
+    await page.reload();
+    await fold.waitFor({ timeout: 8000 });
+    must(
+      (await fold.getAttribute("aria-expanded")) === "false" &&
+        !(await listed()),
+      "it opened again on the next visit"
+    );
+    await fold.click();
+    must(await listed(), "it did not open again");
+  }
+);
+await extra(
+  "help",
   "if it cannot be sent, it says so and keeps what was written",
   async () => {
     await at("/support", { behave: { fail: /POST .*support_tickets/ } });
@@ -1459,8 +1501,12 @@ const SELECTS = {
       ["Newest first", null, "Person 0"],
       ["Oldest first", "oldest", "Person 11"],
       ["By name", "name", "Person 0"],
+      // The first with the most (two), in the list's own order.
+      ["Most classes", "classes", "Person 2"],
       ["Most files", "files", "Person 1"],
       ["Most storage", "storage", "Person 11"],
+      // Every other person has cost something this week (see the mock).
+      ["Most AI", "ai", "Person 10"],
     ],
   },
 };
@@ -1597,10 +1643,10 @@ await state(
         const lines = fs.readFileSync(await dl.path(), "utf8").split("\n");
         must(
           lines[0] ===
-            "Name,Email,Region,Admin,Joined,Classes,Files,Storage,Last active" &&
+            "Name,Email,Region,Admin,Pro,Blocked,Joined,Classes,Files,Storage,Last active" &&
             lines.length === 13 &&
             lines[1].startsWith(
-              "Person 0,person0@example.test,United States,Yes,"
+              "Person 0,person0@example.test,United States,Yes,No,No,"
             ),
           `the file starts: ${lines.slice(0, 2).join(" / ")} (${lines.length} lines)`
         );
@@ -1617,7 +1663,10 @@ await state(
           JSON.stringify(items) ===
             JSON.stringify([
               "Put on Pro",
-              name.includes("person0@") ? "Remove admin access" : "Make admin",
+              "Give back this week",
+              ...(name.includes("person0@")
+                ? ["Remove admin access"]
+                : ["Make admin", "Block"]),
               "Delete account",
             ]),
           `the menu offers ${items.join(", ")}`
@@ -1737,9 +1786,175 @@ await state(
       },
     ],
     ["menuitem | Make admin", opens("Make this person an admin?")],
+    [
+      "menuitem | Give back this week",
+      async (el) => {
+        const ms = await react(page, () => el.click(), P.noMenu);
+        await toastSays("person1@example.test hasn't used any");
+        must(
+          mock.asked(
+            (r) => r.path === "/api/stats" && r.body?.giveBack === "u1"
+          ).length === 1,
+          "the week was not asked back for person1"
+        );
+        return ms;
+      },
+    ],
+    ["menuitem | Block", opens("Block this account?")],
     ["menuitem | Delete account", opens("Delete this account?")],
   ],
   { ignore: [] }
+);
+await extra(
+  "admin: a person's menu",
+  "blocking asks first, marks the person and offers to unblock them, and unblocking does it at once",
+  async () => {
+    // The menu is opened again in place: rowMenu loads the page afresh,
+    // and the test's database with it, which would undo the block.
+    const openHere = async () => {
+      await page
+        .getByRole("button", { name: "Options for person2@example.test" })
+        .click();
+      await page.getByRole("menu").waitFor();
+      await sleep(200);
+    };
+    await rowMenu("person2")();
+    await page.getByRole("menuitem", { name: "Block" }).click();
+    await dialog().getByRole("button", { name: "Block" }).click();
+    await toastSays("person2@example.test is blocked.");
+    const blocked = () =>
+      mock.asked(
+        (r) =>
+          r.path.endsWith("/rpc/admin_set_user_blocked") &&
+          r.body?.target_user_id === "u2"
+      );
+    must(
+      blocked().length === 1 && blocked()[0].body.make_blocked === true,
+      "the block was not sent once"
+    );
+    must(
+      /Person 2, blocked/.test(await page.locator("main table").innerText()),
+      "the row does not say the person is blocked"
+    );
+    await openHere();
+    await page.getByRole("menuitem", { name: "Unblock" }).click();
+    await toastSays("person2@example.test is unblocked.");
+    must(
+      blocked().length === 2 && blocked()[1].body.make_blocked === false,
+      "the unblock was not sent at once"
+    );
+    // Giving back to someone who used some says it was given back.
+    await openHere();
+    await page.getByRole("menuitem", { name: "Give back this week" }).click();
+    await toastSays("person2@example.test has this week's allowance back.");
+  }
+);
+await extra(
+  "admin: people",
+  "every value is shown in full, and the table is the same width on every page and for every search and filter",
+  async () => {
+    mock.reset({ people: 45 });
+    // The longest name and address are on page 2: page 1 must make room
+    // for them all the same.
+    mock.tables.__people[30].email =
+      "a.very.long.address.for.someone.at.a.university@students.example-university.test";
+    mock.tables.__people[30].full_name =
+      "Someone With A Rather Long Name Indeed, Truly";
+    await freshStart(page);
+    await page.goto(BASE + PEOPLE);
+    await page.locator("main table").waitFor({ timeout: 10000 });
+    await sleep(400);
+    const widths = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll("main table thead th")].map(
+          (th) => th.getBoundingClientRect().width
+        )
+      );
+    const cut = () =>
+      page.evaluate(
+        () =>
+          [
+            ...document.querySelectorAll("main tbody td, main tbody td span"),
+          ].filter((el) => el.scrollWidth > el.clientWidth + 1).length
+      );
+    const first = await widths();
+    // The rows that set the widths take no room under the table.
+    const under = await page.evaluate(
+      () =>
+        document.querySelector("main table tfoot").getBoundingClientRect()
+          .height
+    );
+    must(under < 2, `the hidden rows leave ${under}px under the table`);
+    // The same to within a pixel: a fraction of one is rounding, not a move.
+    const same = (now) =>
+      now.length === first.length &&
+      now.every((w, k) => Math.abs(w - first[k]) < 1);
+    must((await cut()) === 0, "a value on page 1 is cut short");
+    await page.getByRole("button", { name: "Next" }).click();
+    await sleep(300);
+    must(same(await widths()), "the columns moved on page 2");
+    must((await cut()) === 0, "a value on page 2 is cut short");
+    await page.getByLabel("Find by name or email").fill("person1");
+    await sleep(300);
+    must(same(await widths()), "the columns moved for a search");
+    await page.getByRole("button", { name: "Clear the search" }).click();
+    await page.getByRole("button", { name: /^Role: / }).click();
+    await page.getByRole("menuitemradio", { name: "Admins" }).click();
+    await sleep(300);
+    must(same(await widths()), "the columns moved for a filter");
+  }
+);
+await extra(
+  "admin: people",
+  "each person's tokens are asked for in one request and shown in their column, which is always there, at 0 when they cannot be read",
+  async () => {
+    // Opened here, not with `at`, which empties the log of requests once
+    // the page has settled: the use is asked for before that.
+    mock.reset({});
+    await freshStart(page);
+    await page.goto(BASE + PEOPLE);
+    await page.locator("main table").waitFor({ timeout: 10000 });
+    for (let i = 0; i < 40; i++) {
+      if (
+        mock.asked((r) => r.path === "/api/stats" && Array.isArray(r.body?.use))
+          .length
+      )
+        break;
+      await sleep(100);
+    }
+    must(
+      mock.asked((r) => r.path === "/api/stats" && Array.isArray(r.body?.use))
+        .length === 1,
+      "use was not asked for once"
+    );
+    await page.getByText("16,500").waitFor({ timeout: 5000 });
+    const header = () => page.locator("main table thead").innerText();
+    must(/\bTokens\b/.test(await header()), "there is no Tokens column");
+    // No store to read them from (as on a machine with none): the column
+    // stays, with everyone at 0, and it is never drawn without it first.
+    mock.reset({ behave: { fail: /POST \/api\/stats/ } });
+    await freshStart(page);
+    await page.goto(BASE + PEOPLE);
+    await page.locator("main table").waitFor({ timeout: 10000 });
+    must(
+      /\bTokens\b/.test(await header()),
+      "the column is missing before the figures"
+    );
+    await sleep(3000);
+    must(
+      /\bTokens\b/.test(await header()),
+      "the column went when nothing could be read"
+    );
+    const cells = await page
+      .locator("main table tbody tr")
+      .evaluateAll((rows) =>
+        rows.map((r) => r.querySelectorAll("td")[r.cells.length - 2].innerText)
+      );
+    must(
+      cells.length > 0 && cells.every((c) => c.trim() === "0"),
+      `the column reads ${cells.join(", ")}`
+    );
+  }
 );
 await extra(
   "admin: a person's menu",
@@ -1822,7 +2037,7 @@ await extra(
       document.activeElement?.textContent?.trim()
     );
     must(
-      first === "Put on Pro" && second === "Make admin",
+      first === "Put on Pro" && second === "Give back this week",
       `the arrows went to "${first}" then "${second}"`
     );
     await page.keyboard.press("Escape");
@@ -1877,15 +2092,16 @@ await extra(
       went.push(await on());
     }
     must(
-      went.join(" > ") === `Put on Pro > Make admin > Put on Pro > ${name}`,
+      went.join(" > ") ===
+        `Put on Pro > Give back this week > Put on Pro > ${name}`,
       `Tab, Tab, back, back went ${went.join(" > ")}`
     );
     must(
       (await page.getByRole("menu").count()) === 1,
       "the menu closed on the way"
     );
-    // From the first of its three items, past the last.
-    for (const key of ["Tab", "Tab", "Tab", "Tab"])
+    // From the first of its five items, past the last.
+    for (const key of ["Tab", "Tab", "Tab", "Tab", "Tab", "Tab"])
       await page.keyboard.press(key);
     await page.getByRole("menu").waitFor({ state: "detached", timeout: 3000 });
     // Where the keyboard goes from the button is the browser's own business.
@@ -1972,7 +2188,7 @@ await state(
   {
     ignore: [
       /^button \| Options for/,
-      /^menuitem \| (Delete account|Put on Pro)$/,
+      /^menuitem \| (Delete account|Put on Pro|Give back this week)$/,
     ],
   }
 );
@@ -2167,11 +2383,17 @@ await state(
             (await firstRow()).startsWith("Person 20"),
           `page 2 starts with ${(await firstRow()).slice(0, 12)}`
         );
+        must(
+          (await page.getByText("Page 2 of 3, people 21 to 40").count()) === 1,
+          "the page does not say which people it shows"
+        );
         await page.getByRole("button", { name: "Next" }).click();
         await sleep(200);
         must(
           (await page.locator("main tbody tr").count()) === 5 &&
-            (await page.getByRole("button", { name: "Next" }).isDisabled()),
+            (await page.getByRole("button", { name: "Next" }).isDisabled()) &&
+            (await page.getByText("Page 3 of 3, people 41 to 45").count()) ===
+              1,
           "the last page is wrong, or Next is still live on it"
         );
         await page.getByRole("button", { name: "Previous" }).click();
@@ -2237,8 +2459,8 @@ await extra(
         );
         const line = () =>
           [...document.querySelectorAll("main span")]
-            .map((s) => s.textContent.trim())
-            .find((text) => /^Page \d+ of \d+$/.test(text)) ?? "";
+            .map((s) => /^Page \d+ of \d+/.exec(s.textContent.trim())?.[0])
+            .find(Boolean) ?? "";
         const tick = () => {
           window.__frames.push({
             t: performance.now(),
@@ -2303,8 +2525,10 @@ await state(
   () => at(MESSAGES, {}, "main h3"),
   [
     [
-      /^radio \| (New|In progress|Resolved|All)$/,
-      async (el, { name }) => {
+      /^radio \| (New|In progress|Resolved|All) \d+$/,
+      async (el, { name: named }) => {
+        // Each says how many it holds: "New 2".
+        const [, name, held] = /^(.*) (\d+)$/.exec(named);
         await el.click();
         await sleep(200);
         const want = {
@@ -2328,7 +2552,52 @@ await state(
           (await el.getAttribute("aria-checked")) === "true",
           "not marked as chosen"
         );
+        must(
+          Number(held) === want[1],
+          `it says it holds ${held}, and shows ${want[1]}`
+        );
       },
+      { each: true },
+    ],
+    [
+      /^link \| Find in People( #2)?$/,
+      async (el, { id }) => {
+        const n = id.endsWith("#2") ? 2 : 1;
+        const ms = await react(
+          page,
+          () => el.click(),
+          () => !!document.querySelector("main table")
+        );
+        must(
+          new URLSearchParams(new URL(page.url()).search).get("q") ===
+            `person${n}@example.test` &&
+            (await page.getByLabel("Find by name or email").inputValue()) ===
+              `person${n}@example.test`,
+          "People did not open on the sender"
+        );
+        return ms;
+      },
+      { each: true },
+    ],
+    [
+      /^button \| Give back this week( #2)?$/,
+      async (el, { id }) => {
+        const n = id.endsWith("#2") ? 2 : 1;
+        const ms = await react(page, () => el.click(), P.toast);
+        must(
+          mock.asked(
+            (r) => r.path === "/api/stats" && r.body?.giveBack === `u${n}`
+          ).length === 1,
+          `the week was not asked back for person${n}`
+        );
+        return ms;
+      },
+      { each: true },
+    ],
+    [
+      /^button \| Block( #2)?$/,
+      async (el) =>
+        react(page, () => el.click(), P.dialog, "Block this account?"),
       { each: true },
     ],
     [
@@ -2498,6 +2767,62 @@ await state(
             .count()) === 1,
           "Settings did not pick the change up"
         );
+        return ms;
+      },
+    ],
+    [
+      "switch | Pause Lumi",
+      async (el) => {
+        must(
+          (await el.getAttribute("aria-checked")) === "false",
+          "it does not start off"
+        );
+        const ms = await react(
+          page,
+          () => el.click(),
+          P.dialog,
+          "Pause Lumi for everyone?"
+        );
+        must(
+          saved().length === 0 &&
+            (await el.getAttribute("aria-checked")) === "false",
+          "it was switched on before being confirmed"
+        );
+        await dialog().getByRole("button", { name: "Pause Lumi" }).click();
+        await toastSays("Lumi is paused for everyone.");
+        must(
+          setting("ai_paused") === true,
+          `what was saved: ${JSON.stringify(saved())}`
+        );
+        // And back on, at once, with nothing to confirm.
+        await el.click();
+        await toastSays("Lumi is back on.");
+        must(setting("ai_paused") === false, "it did not switch back on");
+        return ms;
+      },
+    ],
+    [
+      "switch | Let new people sign up",
+      async (el) => {
+        must(
+          (await el.getAttribute("aria-checked")) === "true",
+          "it does not start on"
+        );
+        const ms = await react(
+          page,
+          () => el.click(),
+          P.dialog,
+          "Close sign-ups?"
+        );
+        await dialog().getByRole("button", { name: "Close sign-ups" }).click();
+        await toastSays("New accounts are closed.");
+        must(
+          setting("signups_open") === false,
+          `what was saved: ${JSON.stringify(saved())}`
+        );
+        await el.click();
+        await toastSays("New accounts are open.");
+        must(setting("signups_open") === true, "it did not open again");
         return ms;
       },
     ],
@@ -5602,6 +5927,41 @@ await extra(
 );
 await extra(
   "admin: overview",
+  "it says what is switched on, how many are on Pro or blocked, and what Lumi cost this week and for whom most",
+  async () => {
+    mock.reset({ aiPaused: true, signupsOpen: false });
+    mock.tables.__people[2].is_pro = true;
+    mock.tables.__people[3].is_blocked = true;
+    await freshStart(page);
+    await page.goto(BASE + "/admin");
+    await page.getByText("spent on Lumi this week").waitFor({ timeout: 10000 });
+    const text = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+    must(
+      /Lumi is paused: nobody gets answers/.test(text) &&
+        /New accounts are closed\./.test(text) &&
+        !/Maintenance mode is on/.test(text),
+      "what is switched on is not said, or something off is"
+    );
+    must(/1 on Pro, 1 blocked\./.test(text), "the Pro and blocked counts");
+    // The mock: every other person's tokens, 54,000 in all, $0.11.
+    must(
+      /\$0\.11 spent on Lumi this week/.test(text) &&
+        /54,000 tokens in all/.test(text) &&
+        /Person 10 \$0\.03, 16,500 tokens/.test(text),
+      `the spend reads ${text.match(/\$[^.]*spent[^]{0,200}/)?.[0]}`
+    );
+    await page.getByRole("link", { name: "Change it in Controls" }).click();
+    await page.getByRole("switch", { name: "Pause Lumi" }).waitFor();
+    // Nothing switched on: no line at all.
+    await at("/admin");
+    must(
+      !(await page.locator("main").innerText()).includes("Change it in"),
+      "the line is there with nothing switched on"
+    );
+  }
+);
+await extra(
+  "admin: overview",
   "it adds up what everyone keeps, beside what the storage plan holds, and says who is over their limit",
   async () => {
     mock.reset({ people: 12 });
@@ -5939,6 +6299,81 @@ await extra(
       (await page.getByText(/\d+ day streak/).count()) === 0,
       "a streak is still stated"
     );
+  }
+);
+
+/* ── Lumi stopped by an admin, as people see it ───────────────────────── */
+
+const PAUSED =
+  "Lumi's answers, cards and tests are paused. Everything you've made is here, and reviewing works as usual.";
+const BLOCKED = "Lumi is turned off for this account.";
+await extra(
+  "lumi stopped",
+  "while Lumi is paused, Ask, Add cards and a new test say so, and nothing is asked of Lumi",
+  async () => {
+    await at("/ask", { aiPaused: true }, "main");
+    await page.getByText(PAUSED).waitFor({ timeout: 5000 });
+    await at("/library/class-1?tab=cards", { aiPaused: true, files: true });
+    await page.getByRole("button", { name: "Add cards" }).click();
+    await dialog().getByText(PAUSED).waitFor({ timeout: 5000 });
+    must(
+      await dialog()
+        .getByRole("button", { name: /^Make \d+ cards$/ })
+        .isDisabled(),
+      "Make cards can still be pressed"
+    );
+    await page.keyboard.press("Escape");
+    must(
+      mock.asked((r) => r.path === "/api/chat").length === 0,
+      "Lumi was asked something while paused"
+    );
+  }
+);
+await extra(
+  "lumi stopped",
+  "a blocked account is told so where it would ask, and the server's refusal reads the same",
+  async () => {
+    await at("/ask", { blocked: true, admin: false }, "main");
+    await page.getByText(BLOCKED, { exact: false }).first().waitFor({
+      timeout: 5000,
+    });
+    // Asked all the same (the screen does not stop the box): the answer
+    // is the server's refusal, said in the chat.
+    await page.getByLabel("Your question").fill("What is osmosis?");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page
+      .locator("main")
+      .getByText(BLOCKED, { exact: false })
+      .nth(1)
+      .waitFor({ timeout: 8000 });
+  }
+);
+await extra(
+  "lumi stopped",
+  "with sign-ups closed, the sign-in page says so, and a refused new account is told why",
+  async () => {
+    mock.reset({ signupsOpen: false });
+    // Signed out, and kept so: the test puts a session back on every load
+    // unless told not to.
+    await page.goto(BASE + "/privacy");
+    await page.evaluate((key) => {
+      sessionStorage.setItem("__signed_out", "1");
+      localStorage.removeItem(key);
+    }, STORAGE_KEY);
+    await page.goto(BASE + "/login");
+    await page
+      .getByText(
+        "New accounts are closed, so this is for people who already have one."
+      )
+      .waitFor({ timeout: 5000 });
+    await page.goto(
+      BASE +
+        "/auth/callback?error=server_error&error_description=Database+error+saving+new+user"
+    );
+    await page
+      .getByRole("heading", { name: "New accounts are closed" })
+      .waitFor({ timeout: 8000 });
+    await page.evaluate(() => sessionStorage.removeItem("__signed_out"));
   }
 );
 

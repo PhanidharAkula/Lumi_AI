@@ -1,5 +1,6 @@
+import { Link } from "react-router-dom";
 import { SearchField } from "@ui/SearchField";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DotsThree, DownloadSimple } from "@phosphor-icons/react";
 import { supabase } from "@shared/lib/supabaseClient";
@@ -21,6 +22,7 @@ import {
   usedLabel,
 } from "@data/plan";
 import { useAppSettings } from "@data/queries";
+import { UNIT_USD } from "@data/modes";
 import {
   SETTINGS_KEY,
   adminQuery,
@@ -33,6 +35,9 @@ import {
   adminAskedQuery,
   adminPeopleQuery,
   adminTicketsQuery,
+  adminUseQuery,
+  giveWeekBack,
+  keepInTab,
   type AskedCounts,
   type People as PeopleData,
   type Person,
@@ -53,12 +58,16 @@ import {
   fileSize,
   fullDate,
   plural,
+  datesFor,
   shortDate,
 } from "@features/shared/format";
 
 const SECTIONS = ["overview", "people", "messages", "controls"] as const;
 const DAY = 86_400_000;
 const PER_PAGE = 20;
+/** A header cell of the people table: room between one column and the
+ *  next, so full values never run together. */
+const CELL = "py-2 pr-8";
 
 /* ── Overview ────────────────────────────────────────────────────────────── */
 
@@ -76,10 +85,14 @@ function Bar({ share, warn = false }: { share: number; warn?: boolean }) {
 function Overview({
   people,
   detailed,
+  use,
   asked,
 }: {
   people: Person[];
   detailed: boolean;
+  /** The tokens each has used this week, by id; undefined while on its
+   *  way, "unread" when it could not be had. */
+  use: Record<string, number> | "unread" | undefined;
   /** How often Lumi has been asked. "unread" when the count could not be
    *  had, which is not the same as none. */
   asked: AskedCounts | "reading" | "unread";
@@ -164,6 +177,36 @@ function Overview({
   const most = Math.max(0, ...keeping.map((p) => p.storage));
   const overLimit = keeping.filter((p) => p.storage > MAX_STORAGE_BYTES).length;
 
+  // What is switched on that changes Lumi for people (see Controls): said
+  // at the top, and only when something is, so a switch left on by mistake
+  // is seen where an admin lands.
+  const { data: settings } = useAppSettings();
+  const switchedOn = [
+    settings?.maintenance &&
+      "Maintenance mode is on: everyone but admins sees the back-soon page.",
+    settings?.aiPaused &&
+      "Lumi is paused: nobody gets answers, cards, tests or marking.",
+    settings?.signupsOpen === false && "New accounts are closed.",
+  ].filter((line): line is string => typeof line === "string");
+  const onPro = people.filter((p) => p.isPro).length;
+  const blocked = people.filter((p) => p.isBlocked).length;
+
+  // What Lumi cost this week, everyone together, in dollars: the tokens
+  // are units of cost (see UNIT_USD).
+  const spent =
+    typeof use === "object"
+      ? Object.values(use).reduce((sum, n) => sum + n, 0)
+      : 0;
+  const dollars = (units: number) =>
+    `$${(units * UNIT_USD).toFixed(units * UNIT_USD < 10 ? 2 : 0)}`;
+  const heaviest =
+    typeof use === "object"
+      ? people
+          .filter((p) => (use[p.id] ?? 0) > 0)
+          .sort((a, b) => (use[b.id] ?? 0) - (use[a.id] ?? 0))
+          .slice(0, 3)
+      : [];
+
   const regions = Object.entries(
     people.reduce<Record<string, number>>((acc, p) => {
       acc[p.region] = (acc[p.region] ?? 0) + 1;
@@ -173,13 +216,32 @@ function Overview({
 
   return (
     <div className="flex flex-col gap-12">
+      {switchedOn.length > 0 && (
+        <section
+          aria-label="Switched on"
+          className="on-wash -mb-4 rounded-card bg-wash px-5 py-4 text-body text-ink"
+        >
+          {switchedOn.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+          <p className="mt-2 text-caption text-pencil">
+            <Link
+              to="/admin?tab=controls"
+              className="underline decoration-rule decoration-2 underline-offset-3 hover:text-ink hover:decoration-ink"
+            >
+              Change it in Controls
+            </Link>
+          </p>
+        </section>
+      )}
+
       <section>
         <h2 className="tnum text-title font-bold">
           {total} {plural(total, "person has", "people have")} signed up
         </h2>
         <p className="tnum mt-1 text-body text-pencil">
           {joinedWithin(7)} in the last 7 days, {joinedWithin(30)} in the last
-          30.
+          30. {onPro} on Pro{blocked > 0 ? `, ${blocked} blocked` : ""}.
         </p>
       </section>
 
@@ -254,6 +316,47 @@ function Overview({
         )}
       </section>
 
+      <section aria-label="Spent on Lumi this week">
+        {use === undefined || use === "unread" ? (
+          <>
+            <h2 className="text-title font-bold">Spent on Lumi this week</h2>
+            <p className="mt-1 text-body text-pencil">
+              {use === undefined
+                ? "Adding it up."
+                : "The spend couldn't be read just now."}
+            </p>
+          </>
+        ) : (
+          <>
+            <h2 className="tnum text-title font-bold">
+              {dollars(spent)} spent on Lumi this week
+            </h2>
+            <p className="tnum mt-1 text-body text-pencil">
+              What everyone's answers, cards, tests, marking and reading aloud
+              cost, {count(spent)} tokens in all. Each person's week starts
+              again on their own Monday.
+            </p>
+            {heaviest.length > 0 && (
+              <ol className="tnum mt-4 flex flex-col gap-1.5 text-body">
+                {heaviest.map((p) => (
+                  <li
+                    key={p.id}
+                    className="flex items-baseline justify-between gap-4"
+                  >
+                    <span className="text-ink">
+                      {p.name || p.email.split("@")[0]}
+                    </span>
+                    <span className="text-pencil">
+                      {dollars(use[p.id] ?? 0)}, {count(use[p.id] ?? 0)} tokens
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </>
+        )}
+      </section>
+
       {detailed && (
         <section>
           <h2 className="text-title font-bold">Who came back</h2>
@@ -266,7 +369,9 @@ function Overview({
 
       <section aria-label="Storage">
         <h2 className="tnum text-title font-bold">
-          {sizeLabel(stored)} stored
+          {/* At the start of a heading: "less than 1 MB" begins with a
+              capital here. */}
+          {sizeLabel(stored).replace(/^./, (c) => c.toUpperCase())} stored
         </h2>
         <p className="tnum mt-1 text-body text-pencil">
           {/* The figure can pass the plan: it is a sum of rows, and the
@@ -339,6 +444,7 @@ const SORTS: Record<string, (a: Person, b: Person) => number> = {
     (a.name || a.email)
       .toLowerCase()
       .localeCompare((b.name || b.email).toLowerCase()),
+  classes: (a, b) => b.classes - a.classes,
   files: (a, b) => b.files - a.files,
   storage: (a, b) => b.storage - a.storage,
   active: (a, b) =>
@@ -351,13 +457,15 @@ function exportCsv(rows: Person[]) {
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = [
-    "Name,Email,Region,Admin,Joined,Classes,Files,Storage,Last active",
+    "Name,Email,Region,Admin,Pro,Blocked,Joined,Classes,Files,Storage,Last active",
     ...rows.map((p) =>
       [
         esc(p.name),
         esc(p.email),
         esc(p.region),
         p.isAdmin ? "Yes" : "No",
+        p.isPro ? "Yes" : "No",
+        p.isBlocked ? "Yes" : "No",
         esc(fullDate(p.joined)),
         p.classes,
         p.files,
@@ -382,15 +490,23 @@ function People({
   people,
   detailed,
   selfId,
+  use,
   onToggleAdmin,
   onTogglePro,
+  onToggleBlocked,
+  onGiveBack,
   onDelete,
 }: {
   people: Person[];
   detailed: boolean;
   selfId: string | null;
+  /** The tokens each has used this week, by id. Anyone not in it (or
+   *  everyone, while it is on its way or when it cannot be read) is at 0. */
+  use: Record<string, number> | undefined;
   onToggleAdmin: (p: Person) => void;
   onTogglePro: (p: Person) => void;
+  onToggleBlocked: (p: Person) => void;
+  onGiveBack: (p: Person) => void;
   onDelete: (p: Person) => void;
 }) {
   // What is being looked at lives in the address (see useUrlState), so a
@@ -407,7 +523,11 @@ function People({
   const joined = oneOf(params.get("joined"), ["all", "1", "7", "30"], "all");
   const role = oneOf(params.get("role"), ["all", "admin", "member"], "all");
   const region = oneOf(params.get("region"), ["all", ...regions], "all");
-  const sort = oneOf(params.get("sort"), Object.keys(SORTS), "newest");
+  const sort = oneOf(
+    params.get("sort"),
+    [...Object.keys(SORTS), "ai"],
+    "newest"
+  );
   const page = Math.max(1, Number(params.get("page")) || 1);
   // Any change to what is listed goes back to its first page.
   const filter = (key: string, value: string, base: string) =>
@@ -446,8 +566,50 @@ function People({
       .filter((p) => !span || now - Date.parse(p.joined) < span * DAY)
       .filter((p) => role === "all" || (role === "admin") === p.isAdmin)
       .filter((p) => region === "all" || p.region === region)
-      .sort(SORTS[sort] ?? SORTS.newest);
-  }, [people, search, joined, role, region, sort]);
+      .sort(
+        sort === "ai"
+          ? (a, b) => (use?.[b.id] ?? 0) - (use?.[a.id] ?? 0)
+          : (SORTS[sort] ?? SORTS.newest)
+      );
+  }, [people, search, joined, role, region, sort, use]);
+
+  // The longest few values of each column across everyone, as they have
+  // loaded, by letters (the widest in pixels is nearly always among them):
+  // the rows that set the columns' widths, the same whatever is searched,
+  // filtered or on which page.
+  const sizes = useMemo(() => {
+    const longest = (values: string[]) =>
+      [...new Set(values)].sort((a, b) => b.length - a.length).slice(0, 4);
+    const nameOf = (p: Person) =>
+      [
+        p.name || p.email.split("@")[0],
+        p.isAdmin && "admin",
+        p.isPro && "Pro",
+        p.isBlocked && "blocked",
+      ]
+        .filter(Boolean)
+        .join(", ");
+    const cols = {
+      name: longest(people.map(nameOf)),
+      email: longest(people.map((p) => p.email)),
+      joined: longest(people.map((p) => fullDate(p.joined))),
+      region: longest(people.map((p) => p.region)),
+      classes: longest(people.map((p) => String(p.classes))),
+      files: longest(people.map((p) => String(p.files))),
+      active: longest(
+        people.map((p) => (p.lastActive ? fullDate(p.lastActive) : "Never"))
+      ),
+      storage: longest(people.map((p) => fileSize(p.storage))),
+      tokens: longest(
+        people.map((p) => (use?.[p.id] ?? 0).toLocaleString("en-US"))
+      ),
+    };
+    return Array.from({ length: 4 }, (_, i) =>
+      Object.fromEntries(
+        Object.entries(cols).map(([key, list]) => [key, list[i] ?? ""])
+      )
+    ) as Record<keyof typeof cols, string>[];
+  }, [people, use]);
 
   const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
   const current = Math.min(page, pages);
@@ -523,8 +685,10 @@ function People({
             { value: "newest", label: "Newest first" },
             { value: "oldest", label: "Oldest first" },
             { value: "name", label: "By name" },
+            { value: "classes", label: "Most classes" },
             { value: "files", label: "Most files" },
             { value: "storage", label: "Most storage" },
+            { value: "ai", label: "Most AI" },
             ...(detailed
               ? [{ value: "active", label: "Recently active" }]
               : []),
@@ -571,27 +735,34 @@ function People({
           each person is drawn over the page for that reason: see `floating`
           on Menu.) */}
       <div className="mt-2 overflow-x-auto">
-        <table className="w-full min-w-180 border-collapse text-left text-body [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
+        {/* Every value is shown in full, and the columns are as wide as
+            the longest value of each across everyone, not across the rows
+            on show: the rows of `sizes` below, there in the table but never
+            seen. So the table is the same width on every page and for every
+            search and filter, and when it is wider than the page it
+            scrolls sideways, the same way each time. */}
+        <table className="w-full border-collapse text-left text-body [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
           <thead>
             <tr className="border-b border-ink text-caption font-semibold text-ink">
-              <th className="py-2 pr-4 font-semibold">Person</th>
-              <th className="py-2 pr-4 font-semibold">Joined</th>
-              <th className="py-2 pr-4 font-semibold">Region</th>
-              <th className="py-2 pr-4 text-right font-semibold">Classes</th>
-              <th className="py-2 pr-4 text-right font-semibold">Files</th>
+              <th className={`${CELL} font-semibold`}>Person</th>
+              <th className={`${CELL} font-semibold`}>Joined</th>
+              <th className={`${CELL} font-semibold`}>Region</th>
+              <th className={`${CELL} text-right font-semibold`}>Classes</th>
+              <th className={`${CELL} text-right font-semibold`}>Files</th>
               {detailed && (
-                <>
-                  <th className="py-2 pr-4 font-semibold">Last active</th>
-                </>
+                <th className={`${CELL} font-semibold`}>Last active</th>
               )}
-              <th className="py-2 pr-4 text-right font-semibold">Storage</th>
-              <th className="w-10 py-2" />
+              <th className={`${CELL} text-right font-semibold`}>Storage</th>
+              {/* This week's, in the same tokens as the use line in
+                  Settings. Always there, at 0 until the figures come. */}
+              <th className={`${CELL} text-right font-semibold`}>Tokens</th>
+              <th className="py-2" />
             </tr>
           </thead>
           <tbody>
             {shown.map((p) => (
               <tr key={p.id} className="tnum border-b border-rule align-top">
-                <td className="py-3 pr-4">
+                <td className="py-3 pr-8">
                   <span className="block font-semibold text-ink">
                     {p.name || p.email.split("@")[0]}
                     {p.isAdmin && (
@@ -600,24 +771,30 @@ function People({
                     {p.isPro && (
                       <span className="font-normal text-pencil">, Pro</span>
                     )}
+                    {p.isBlocked && (
+                      <span className="font-normal text-red">, blocked</span>
+                    )}
                   </span>
                   <span className="block text-caption text-pencil">
                     {p.email}
                   </span>
                 </td>
-                <td className="py-3 pr-4 text-pencil">{fullDate(p.joined)}</td>
-                <td className="py-3 pr-4 text-pencil">{p.region}</td>
-                <td className="py-3 pr-4 text-right">{p.classes}</td>
-                <td className="py-3 pr-4 text-right">{p.files}</td>
+                <td className="py-3 pr-8 text-pencil">{fullDate(p.joined)}</td>
+                <td className="py-3 pr-8 text-pencil">{p.region}</td>
+                <td className="py-3 pr-8 text-right">{p.classes}</td>
+                <td className="py-3 pr-8 text-right">{p.files}</td>
                 {detailed && (
                   <>
-                    <td className="py-3 pr-4 text-pencil">
+                    <td className="py-3 pr-8 text-pencil">
                       {p.lastActive ? fullDate(p.lastActive) : "Never"}
                     </td>
                   </>
                 )}
-                <td className="py-3 pr-4 text-right text-pencil">
+                <td className="py-3 pr-8 text-right text-pencil">
                   {fileSize(p.storage)}
+                </td>
+                <td className="py-3 pr-8 text-right text-pencil">
+                  {(use?.[p.id] ?? 0).toLocaleString("en-US")}
                 </td>
                 <td className="py-1.5">
                   {
@@ -636,12 +813,27 @@ function People({
                       <MenuItem onSelect={() => onTogglePro(p)}>
                         {p.isPro ? "Take off Pro" : "Put on Pro"}
                       </MenuItem>
+                      {/* For "I ran out because a test failed": the week
+                          starts again for them from nothing. */}
+                      <MenuItem onSelect={() => onGiveBack(p)}>
+                        Give back this week
+                      </MenuItem>
                       {/* Their own row: the plan only. An admin does not
                           take their own access away or delete themselves
                           from here. */}
                       {p.id !== selfId && (
                         <MenuItem onSelect={() => onToggleAdmin(p)}>
                           {p.isAdmin ? "Remove admin access" : "Make admin"}
+                        </MenuItem>
+                      )}
+                      {/* Never an admin (take admin away first), never
+                          oneself. */}
+                      {p.id !== selfId && !p.isAdmin && (
+                        <MenuItem
+                          danger={!p.isBlocked}
+                          onSelect={() => onToggleBlocked(p)}
+                        >
+                          {p.isBlocked ? "Unblock" : "Block"}
                         </MenuItem>
                       )}
                       {p.id !== selfId && (
@@ -655,6 +847,36 @@ function People({
               </tr>
             ))}
           </tbody>
+          {/* The longest values, which set the width of each column (see
+              above): in the table, so they are measured with it, but with
+              no height and nothing to see or read. */}
+          <tfoot aria-hidden="true" className="invisible">
+            {sizes.map((row, i) => (
+              <tr key={i} className="tnum">
+                <td className="h-0 pr-8 leading-0">
+                  {/* No height on either line: a text size brings its own
+                      line height, and it left 80px of empty rows under the
+                      table. */}
+                  <span className="block font-semibold leading-0">
+                    {row.name}
+                  </span>
+                  <span className="block text-caption leading-0">
+                    {row.email}
+                  </span>
+                </td>
+                <td className="h-0 pr-8 leading-0">{row.joined}</td>
+                <td className="h-0 pr-8 leading-0">{row.region}</td>
+                <td className="h-0 pr-8 leading-0">{row.classes}</td>
+                <td className="h-0 pr-8 leading-0">{row.files}</td>
+                {detailed && (
+                  <td className="h-0 pr-8 leading-0">{row.active}</td>
+                )}
+                <td className="h-0 pr-8 leading-0">{row.storage}</td>
+                <td className="h-0 pr-8 leading-0">{row.tokens}</td>
+                <td className="h-0" />
+              </tr>
+            ))}
+          </tfoot>
         </table>
       </div>
 
@@ -663,7 +885,8 @@ function People({
           {/* Said aloud when it changes: the page that Next brought is at
               the top of the screen, a long way from the button. */}
           <span aria-live="polite">
-            Page {current} of {pages}
+            Page {current} of {pages}, people {(current - 1) * PER_PAGE + 1} to{" "}
+            {(current - 1) * PER_PAGE + shown.length}
           </span>
           <div className="flex gap-2">
             <Button
@@ -699,12 +922,27 @@ const CATEGORY: Record<string, string> = {
   other: "Other",
 };
 
+const STATUSES: [TicketStatus, string][] = [
+  ["open", "New"],
+  ["in_progress", "In progress"],
+  ["resolved", "Resolved"],
+];
+
 function Messages({
   tickets,
+  people,
+  use,
   onStatus,
+  onGiveBack,
+  onToggleBlocked,
 }: {
   tickets: SupportTicket[];
+  /** Everyone, to say who sent each message (by their account). */
+  people: Person[];
+  use: Record<string, number> | undefined;
   onStatus: (id: string, status: TicketStatus) => void;
+  onGiveBack: (p: Person) => void;
+  onToggleBlocked: (p: Person) => void;
 }) {
   const [filter, setFilter] = useUrlChoice<"all" | TicketStatus>(
     "show",
@@ -712,6 +950,9 @@ function Messages({
     "open"
   );
   const shown = tickets.filter((t) => filter === "all" || t.status === filter);
+  const howMany = (status: TicketStatus) =>
+    tickets.filter((t) => t.status === status).length;
+  const byId = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
 
   return (
     <div>
@@ -720,61 +961,146 @@ function Messages({
         value={filter}
         onChange={setFilter}
         options={[
-          { value: "open", label: "New" },
-          { value: "in_progress", label: "In progress" },
-          { value: "resolved", label: "Resolved" },
-          { value: "all", label: "All" },
+          ...STATUSES.map(([value, label]) => ({
+            value,
+            label,
+            count: howMany(value),
+          })),
+          { value: "all", label: "All", count: tickets.length },
         ]}
       />
       {shown.length === 0 ? (
         <p className="mt-8 text-body text-pencil">Nothing here.</p>
       ) : (
-        <ul className="mt-8 flex flex-col gap-10">
-          {shown.map((t) => (
-            <li key={t.id}>
-              <p className="text-caption text-pencil">
-                {CATEGORY[t.category] ?? t.category}, {shortDate(t.created_at)},{" "}
-                {t.email ?? "no email"}
-              </p>
-              <h3 className="mt-1 text-lead font-semibold text-ink">
-                {t.subject}
-              </h3>
-              <p className="mt-2 whitespace-pre-wrap text-body text-ink">
-                {t.message}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {(
-                  [
-                    ["open", "New"],
-                    ["in_progress", "In progress"],
-                    ["resolved", "Resolved"],
-                  ] as [TicketStatus, string][]
-                ).map(([value, label]) => (
-                  <Button
-                    key={value}
-                    size="sm"
-                    variant={t.status === value ? "primary" : "soft"}
-                    onClick={() => t.status !== value && onStatus(t.id, value)}
-                  >
-                    {label}
-                  </Button>
-                ))}
-                {t.email && (
-                  <a
-                    href={`mailto:${t.email}?subject=${encodeURIComponent(`Re: ${t.subject}`)}`}
-                    className="inline-flex h-8 items-center rounded-control px-3 text-caption font-semibold text-ink hover:bg-wash active:bg-wash pointer-coarse:h-10"
-                  >
-                    Reply by email
-                  </a>
-                )}
-              </div>
-            </li>
-          ))}
+        // One message to a row, between rules, like the people: the
+        // message on the left, where it stands on the right.
+        <ul className="mt-8 divide-y divide-rule border-y border-rule">
+          {shown.map((t) => {
+            const from = byId.get(t.user_id);
+            const tokens = from ? (use?.[from.id] ?? 0) : 0;
+            return (
+              <li
+                key={t.id}
+                className="grid gap-x-8 gap-y-4 py-6 sm:grid-cols-[minmax(0,1fr)_auto]"
+              >
+                <div className="min-w-0">
+                  <p className="tnum text-caption text-pencil">
+                    {CATEGORY[t.category] ?? t.category},{" "}
+                    {datesFor(tickets.map((m) => m.created_at))(t.created_at)}
+                  </p>
+                  <h3 className="mt-1 text-lead font-semibold text-ink wrap-anywhere">
+                    {t.subject}
+                  </h3>
+                  <p className="mt-2 whitespace-pre-wrap text-body text-ink wrap-anywhere">
+                    {t.message}
+                  </p>
+
+                  {/* Who sent it, and their account: what most messages
+                      ("I hit my limit", "my cards didn't save") need
+                      answered, one press away. */}
+                  <div className="mt-4 rounded-card bg-wash on-wash px-4 py-3 text-caption">
+                    <p className="tnum text-ink">
+                      <span className="font-semibold">
+                        {from
+                          ? from.name || from.email.split("@")[0]
+                          : (t.email ?? "Someone")}
+                      </span>
+                      {from ? (
+                        <span className="text-pencil">
+                          , {from.isPro ? "Pro" : "Free"}
+                          {from.isAdmin ? ", admin" : ""}
+                          {", "}
+                          {from.classes}{" "}
+                          {plural(from.classes, "class", "classes")},{" "}
+                          {tokens.toLocaleString("en-US")} tokens this week
+                          {from.isBlocked && (
+                            <span className="text-red">, blocked</span>
+                          )}
+                        </span>
+                      ) : (
+                        <span className="text-pencil">
+                          , no longer has an account
+                        </span>
+                      )}
+                    </p>
+                    {/* With no account, the address is already the name
+                        above. */}
+                    {from && (
+                      <p className="mt-0.5 text-pencil wrap-anywhere">
+                        {t.email ?? from.email}
+                      </p>
+                    )}
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-semibold">
+                      {t.email && (
+                        <a
+                          href={`mailto:${t.email}?subject=${encodeURIComponent(`Re: ${t.subject}`)}`}
+                          className={LINK}
+                        >
+                          Reply by email
+                        </a>
+                      )}
+                      {from && (
+                        <>
+                          <Link
+                            to={`/admin?tab=people&q=${encodeURIComponent(from.email)}`}
+                            className={LINK}
+                          >
+                            Find in People
+                          </Link>
+                          <button
+                            type="button"
+                            className={LINK}
+                            onClick={() => onGiveBack(from)}
+                          >
+                            Give back this week
+                          </button>
+                          {!from.isAdmin && (
+                            <button
+                              type="button"
+                              className={LINK}
+                              onClick={() => onToggleBlocked(from)}
+                            >
+                              {from.isBlocked ? "Unblock" : "Block"}
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Where it stands: one of three, the one it is on dark. */}
+                <div
+                  role="group"
+                  aria-label={`Where "${t.subject}" stands`}
+                  className="flex gap-1.5 self-start sm:flex-col sm:items-stretch"
+                >
+                  {STATUSES.map(([value, label]) => (
+                    <Button
+                      key={value}
+                      size="sm"
+                      variant={t.status === value ? "primary" : "soft"}
+                      aria-pressed={t.status === value}
+                      onClick={() =>
+                        t.status !== value && onStatus(t.id, value)
+                      }
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
   );
 }
+
+/** A link or a button drawn as words, on the sender's line. */
+const LINK =
+  "rounded-control text-ink underline decoration-rule decoration-2 underline-offset-3 hover:decoration-ink";
 
 /* ── Controls ────────────────────────────────────────────────────────────── */
 
@@ -847,6 +1173,10 @@ function Controls() {
 function ControlsForm({ initial }: { initial: AppSettings }) {
   const client = useQueryClient();
   const [maintenance, setMaintenance] = useState(initial.maintenance);
+  const [paused, setPaused] = useState(initial.aiPaused);
+  const [signupsOpen, setSignupsOpen] = useState(initial.signupsOpen);
+  // Each of these stops something for everyone, so switching it asks first.
+  const [confirming, setConfirming] = useState<"pause" | "close" | null>(null);
   const [deletion, setDeletion] = useState(initial.deletion);
   const [announcement, setAnnouncement] = useState(initial.announcement);
   const [draft, setDraft] = useState(initial.announcement);
@@ -885,6 +1215,17 @@ function ControlsForm({ initial }: { initial: AppSettings }) {
     if (!(await save("maintenance_mode", next, { maintenance: next })))
       setMaintenance(!next);
   };
+  const setPause = async (next: boolean) => {
+    setPaused(next);
+    if (!(await save("ai_paused", next, { aiPaused: next }))) setPaused(!next);
+    else toast(next ? "Lumi is paused for everyone." : "Lumi is back on.");
+  };
+  const setSignups = async (open: boolean) => {
+    setSignupsOpen(open);
+    if (!(await save("signups_open", open, { signupsOpen: open })))
+      setSignupsOpen(!open);
+    else toast(open ? "New accounts are open." : "New accounts are closed.");
+  };
 
   return (
     <div className="flex flex-col gap-10">
@@ -918,6 +1259,67 @@ function ControlsForm({ initial }: { initial: AppSettings }) {
         title="Turn on maintenance mode?"
         message="Everyone except admins will be shut out of Lumi, starting now, until you turn this off again."
         confirmLabel="Turn it on"
+        danger
+      />
+
+      <Setting
+        title="Pause Lumi"
+        control={
+          <Switch
+            label="Pause Lumi"
+            checked={paused}
+            onChange={(next) => {
+              if (next) setConfirming("pause");
+              else void setPause(false);
+            }}
+          />
+        }
+      >
+        Stops every answer, set of cards, test, marking and reading aloud, for
+        everyone, admins too. Reviewing and everything already made keep
+        working. For when spending has to stop at once.
+      </Setting>
+
+      <ConfirmDialog
+        open={confirming === "pause"}
+        onClose={() => setConfirming(null)}
+        onConfirm={() => {
+          setConfirming(null);
+          void setPause(true);
+        }}
+        title="Pause Lumi for everyone?"
+        message="Nobody will get answers, cards, tests or marking until you turn this off. Reviewing and everything people have made keep working. It reaches every request within 15 seconds."
+        confirmLabel="Pause Lumi"
+        danger
+      />
+
+      <Setting
+        title="Let new people sign up"
+        control={
+          <Switch
+            label="Let new people sign up"
+            checked={signupsOpen}
+            onChange={(next) => {
+              if (!next) setConfirming("close");
+              else void setSignups(true);
+            }}
+          />
+        }
+      >
+        When off, nobody can make a new account. Everyone who has one signs in
+        as usual, and the sign-in page says new accounts are closed.
+      </Setting>
+
+      <ConfirmDialog
+        open={confirming === "close"}
+        onClose={() => setConfirming(null)}
+        onConfirm={() => {
+          setConfirming(null);
+          void setSignups(false);
+        }}
+        title="Close sign-ups?"
+        message="New people won't be able to make an account until you turn this back on. Nobody who already has one is affected."
+        confirmLabel="Close sign-ups"
         danger
       />
 
@@ -987,6 +1389,42 @@ function ControlsForm({ initial }: { initial: AppSettings }) {
 
 /* ── The page ────────────────────────────────────────────────────────────── */
 
+/**
+ * The two counts on the tabs as they were last read, kept in this browser
+ * for the admin who read them: drawn from the first frame on the next
+ * visit, and replaced as soon as the lists arrive. Without them the tabs
+ * were drawn bare and the numbers came in a moment later (the owner saw it
+ * on every refresh). Only the two numbers are kept, nothing about anyone.
+ */
+const COUNTS_STORE = "lumi:admin-counts";
+
+function readCounts(userId: string | null): { people?: number; open?: number } {
+  try {
+    const kept = JSON.parse(localStorage.getItem(COUNTS_STORE) || "null");
+    if (!kept || kept.id !== userId) return {};
+    const n = (v: unknown) =>
+      typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : undefined;
+    return { people: n(kept.people), open: n(kept.open) };
+  } catch {
+    return {};
+  }
+}
+
+function keepCounts(
+  userId: string | null,
+  counts: { people?: number; open?: number }
+): void {
+  if (!userId) return;
+  try {
+    localStorage.setItem(
+      COUNTS_STORE,
+      JSON.stringify({ id: userId, ...readCounts(userId), ...counts })
+    );
+  } catch {
+    /* storage full or blocked: the next visit waits for the lists */
+  }
+}
+
 export default function Admin() {
   usePageMeta({ title: "Admin - Lumi AI", path: "/admin" });
   const { userId, demo, isAdmin, adminKnown } = useAuth();
@@ -1007,13 +1445,34 @@ export default function Admin() {
   const people = peopleQuery.data?.people ?? [];
   const detailed = peopleQuery.data?.detailed ?? false;
   const tickets = ticketsQuery.data ?? [];
+  // The counts last read, for the tabs until the lists arrive (see
+  // readCounts), and the new ones kept as they do.
+  const [kept] = useState(() => readCounts(userId));
+  useEffect(() => {
+    if (peopleQuery.data)
+      keepCounts(userId, { people: peopleQuery.data.people.length });
+  }, [peopleQuery.data, userId]);
+  useEffect(() => {
+    if (ticketsQuery.data)
+      keepCounts(userId, {
+        open: ticketsQuery.data.filter((t) => t.status === "open").length,
+      });
+  }, [ticketsQuery.data, userId]);
+  // A change made here is kept for the next refresh of this tab too (see
+  // keepInTab), or a refresh drew it as it was before.
   const setPeople = (change: (list: Person[]) => Person[]) =>
-    client.setQueryData<PeopleData>(ADMIN_PEOPLE, (data) =>
-      data ? { ...data, people: change(data.people) } : data
+    keepInTab(
+      "people",
+      client.setQueryData<PeopleData>(ADMIN_PEOPLE, (data) =>
+        data ? { ...data, people: change(data.people) } : data
+      )
     );
   const setTickets = (change: (list: SupportTicket[]) => SupportTicket[]) =>
-    client.setQueryData<SupportTicket[]>(ADMIN_TICKETS, (list) =>
-      list ? change(list) : list
+    keepInTab(
+      "tickets",
+      client.setQueryData<SupportTicket[]>(ADMIN_TICKETS, (list) =>
+        list ? change(list) : list
+      )
     );
 
   // Which tab is open is part of the address: refreshing on People used to
@@ -1021,6 +1480,7 @@ export default function Admin() {
   const [section, setSection] = useUrlChoice("tab", SECTIONS, "overview");
   const [toggling, setToggling] = useState<Person | null>(null);
   const [removing, setRemoving] = useState<Person | null>(null);
+  const [blocking, setBlocking] = useState<Person | null>(null);
   const [busy, setBusy] = useState(false);
   const narrow = useMediaQuery("(max-width: 639px)");
 
@@ -1056,6 +1516,64 @@ export default function Admin() {
 
   // Pro is a switch with nothing to lose either way, so it does not ask
   // first. It is the same column a subscription will set one day.
+  // What each person has cost this week: asked for once the list is in,
+  // and only while People is open (it is a request for every account).
+  const peopleData = peopleQuery.data?.people;
+  const peopleIds = useMemo(
+    () => (peopleData ?? []).map((p) => p.id),
+    [peopleData]
+  );
+  const useQueryResult = useQuery({
+    ...adminUseQuery(peopleIds),
+    enabled: allowed && section !== "controls" && peopleIds.length > 0,
+  });
+  const use = useQueryResult.data;
+
+  /** Block or unblock, once asked (blocking) or at once (unblocking). */
+  const setBlocked = async (person: Person, next: boolean) => {
+    setBusy(true);
+    const { data, error } = await (supabase as any).rpc(
+      "admin_set_user_blocked",
+      { target_user_id: person.id, make_blocked: next }
+    );
+    setBusy(false);
+    setBlocking(null);
+    const refused = (data as { ok?: boolean; error?: string } | null)?.ok
+      ? null
+      : ((data as { error?: string } | null)?.error ?? null);
+    if (error || refused) {
+      toast(
+        error?.code === "PGRST202"
+          ? "Blocking needs database script 37 to be run first."
+          : refused === "admin"
+            ? "An admin can't be blocked. Remove their admin access first."
+            : next
+              ? "Couldn't block that account. Try again."
+              : "Couldn't unblock that account. Try again."
+      );
+      return;
+    }
+    setPeople((list) =>
+      list.map((p) => (p.id === person.id ? { ...p, isBlocked: next } : p))
+    );
+    toast(
+      next ? `${person.email} is blocked.` : `${person.email} is unblocked.`
+    );
+  };
+
+  const giveBack = async (person: Person) => {
+    const outcome = await giveWeekBack(person.id);
+    if (outcome === "failed") {
+      toast("Couldn't give the week back. Try again.");
+      return;
+    }
+    toast(
+      outcome === "done"
+        ? `${person.email} has this week's allowance back.`
+        : `${person.email} hasn't used any of this week's allowance.`
+    );
+  };
+
   const togglePro = async (person: Person) => {
     const next = !person.isPro;
     const { data, error } = await (supabase as any).rpc("admin_set_user_pro", {
@@ -1158,7 +1676,13 @@ export default function Admin() {
     );
   }
 
-  const open = tickets.filter((t) => t.status === "open").length;
+  // What the tabs say: the lists' own counts, or the last ones read while
+  // the lists are on their way. Nothing when neither is known: "0" for a
+  // moment would be wrong.
+  const peopleCount = peopleQuery.data ? people.length : kept.people;
+  const open = ticketsQuery.data
+    ? tickets.filter((t) => t.status === "open").length
+    : kept.open;
 
   return (
     <div className="page-column">
@@ -1173,17 +1697,13 @@ export default function Admin() {
           {
             value: "people",
             label: "People",
-            // No count until there is one: "0" for a moment would be wrong.
-            count: narrow || !peopleQuery.data ? undefined : people.length,
+            count: narrow ? undefined : peopleCount,
           },
           {
             value: "messages",
             label: "Messages",
-            // On a phone only a waiting message earns the space. And no
-            // count until the messages have been read: "0" for messages
-            // that could not be read is a wrong answer, not an unknown one.
-            count:
-              !ticketsQuery.data || (narrow && open === 0) ? undefined : open,
+            // On a phone only a waiting message earns the space.
+            count: narrow && open === 0 ? undefined : open,
           },
           { value: "controls", label: "Controls" },
         ]}
@@ -1214,6 +1734,7 @@ export default function Admin() {
               <Overview
                 people={people}
                 detailed={detailed}
+                use={useQueryResult.isError ? "unread" : use}
                 asked={
                   askedQuery.data ?? (askedQuery.isError ? "unread" : "reading")
                 }
@@ -1226,11 +1747,25 @@ export default function Admin() {
                 selfId={userId}
                 onToggleAdmin={setToggling}
                 onTogglePro={togglePro}
+                use={use}
+                onToggleBlocked={(p) =>
+                  p.isBlocked ? void setBlocked(p, false) : setBlocking(p)
+                }
+                onGiveBack={(p) => void giveBack(p)}
                 onDelete={setRemoving}
               />
             )}
             {section === "messages" && (
-              <Messages tickets={tickets} onStatus={setStatus} />
+              <Messages
+                tickets={tickets}
+                people={people}
+                use={use}
+                onStatus={setStatus}
+                onGiveBack={(p) => void giveBack(p)}
+                onToggleBlocked={(p) =>
+                  p.isBlocked ? void setBlocked(p, false) : setBlocking(p)
+                }
+              />
             )}
           </>
         )}
@@ -1252,6 +1787,18 @@ export default function Admin() {
             : `${toggling?.email} will be able to see everyone's account details, delete accounts and change these controls.`
         }
         confirmLabel={toggling?.isAdmin ? "Remove access" : "Make admin"}
+      />
+      <ConfirmDialog
+        open={blocking !== null}
+        onClose={() => setBlocking(null)}
+        onConfirm={() => {
+          if (blocking) void setBlocked(blocking, true);
+        }}
+        busy={busy}
+        title="Block this account?"
+        message={`Lumi will stop answering, writing and marking for ${blocking?.email}, and they won't be able to add files. They keep everything they have and can still sign in and review. You can unblock them here at any time.`}
+        confirmLabel="Block"
+        danger
       />
       <ConfirmDialog
         open={removing !== null}

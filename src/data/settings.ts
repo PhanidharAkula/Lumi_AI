@@ -21,6 +21,11 @@ export interface AppSettings {
   deletion: boolean;
   /** A note shown on Today. "" when there is none. */
   announcement: string;
+  /** Lumi answers, writes and marks nothing for anyone (the server refuses
+   *  every call); the screens say so where Lumi would be asked. */
+  aiPaused: boolean;
+  /** New accounts can be made (script 37 refuses them while this is off). */
+  signupsOpen: boolean;
 }
 
 export const SETTINGS_KEY = ["app-settings"] as const;
@@ -41,6 +46,8 @@ export function settingsFrom(
     maintenance: map.get("maintenance_mode") === true,
     deletion: map.get("account_deletion_enabled") !== false,
     announcement: typeof note === "string" ? note.trim() : "",
+    aiPaused: map.get("ai_paused") === true,
+    signupsOpen: map.get("signups_open") !== false,
   };
 }
 
@@ -70,6 +77,8 @@ export function readStoredSettings(): AppSettings | undefined {
     deletion: stored.deletion !== false,
     announcement:
       typeof stored.announcement === "string" ? stored.announcement : "",
+    aiPaused: stored.aiPaused === true,
+    signupsOpen: stored.signupsOpen !== false,
   };
 }
 
@@ -87,6 +96,21 @@ export async function fetchAppSettings(): Promise<AppSettings> {
   return settings;
 }
 
+/**
+ * Whether new accounts can be made (Admin, Controls), asked before anyone is
+ * signed in: the sign-in page says so when they cannot. Open when it cannot
+ * be told (script 37 not run, no connection): the sign-in service has the
+ * last word either way.
+ */
+export async function fetchSignupsOpen(): Promise<boolean> {
+  try {
+    const { data, error } = await (supabase as any).rpc("signups_open");
+    return error ? true : data !== false;
+  } catch {
+    return true;
+  }
+}
+
 /** Whether this person was an admin the last time this browser asked. */
 export function readStoredAdmin(userId: string | null): boolean | undefined {
   if (!userId) return undefined;
@@ -97,6 +121,12 @@ export function readStoredAdmin(userId: string | null): boolean | undefined {
 export function forgetStoredAdmin(): void {
   try {
     localStorage.removeItem(ADMIN_STORE);
+    // The counts on Admin's tabs (see Admin), kept for the same admin, and
+    // what Admin read, kept for its tab (see keepInTab).
+    localStorage.removeItem("lumi:admin-counts");
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith("lumi:admin-tab:")) sessionStorage.removeItem(key);
+    }
   } catch {
     /* nothing was stored */
   }
@@ -137,6 +167,12 @@ async function fetchIsPro(userId: string): Promise<boolean> {
     .select("is_pro")
     .eq("id", userId)
     .maybeSingle();
+  // A read that failed (no connection, or a refresh that cut it off) says
+  // nothing about the plan: what was known stands, here and in this
+  // browser. It used to be kept as "not on Pro", and the next visit opened
+  // on the free plan and changed a moment later. Only a database without the
+  // column (script 34 not run) is an answer of "no".
+  if (error && error.code !== "42703") throw error;
   const pro = !error && data?.is_pro === true;
   write(PRO_STORE, { id: userId, pro });
   return pro;

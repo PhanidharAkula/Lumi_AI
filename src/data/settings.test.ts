@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
   rows: [] as { key: string; value: unknown }[],
-  profile: null as { is_admin?: boolean } | null,
+  profile: null as { is_admin?: boolean; is_pro?: boolean } | null,
   fail: false,
   calls: [] as string[],
 }));
@@ -32,6 +32,8 @@ vi.mock("@shared/lib/supabaseClient", () => ({
 }));
 
 import {
+  proQuery,
+  readStoredPro,
   adminQuery,
   fetchAppSettings,
   forgetStoredAdmin,
@@ -64,6 +66,8 @@ describe("the settings table, as the app reads it", () => {
       maintenance: false,
       deletion: true,
       announcement: "",
+      aiPaused: false,
+      signupsOpen: true,
     });
     expect(settingsFrom(null)).toEqual(settingsFrom([]));
   });
@@ -74,6 +78,8 @@ describe("the settings table, as the app reads it", () => {
         { key: "maintenance_mode", value: true },
         { key: "account_deletion_enabled", value: false },
         { key: "announcement", value: "  Exams start Monday.  " },
+        { key: "ai_paused", value: true },
+        { key: "signups_open", value: false },
         { key: "daily_token_limit", value: 200000 },
         { key: "something_else", value: 1 },
       ])
@@ -81,6 +87,8 @@ describe("the settings table, as the app reads it", () => {
       maintenance: true,
       deletion: false,
       announcement: "Exams start Monday.",
+      aiPaused: true,
+      signupsOpen: false,
     });
   });
 
@@ -179,5 +187,23 @@ describe("remembering who is an admin", () => {
     db.fail = true;
     await expect(adminQuery("ana").queryFn()).rejects.toBeTruthy();
     expect(readStoredAdmin("ana")).toBe(true);
+  });
+});
+
+describe("whether the person is on Pro, as this browser remembers it", () => {
+  it("remembers the answer, and opens on it the next time", async () => {
+    db.profile = { is_pro: true };
+    expect(await proQuery("ana").queryFn()).toBe(true);
+    expect(proQuery("ana").initialData()).toBe(true);
+  });
+
+  it("does not turn a failed check into 'not on Pro'", async () => {
+    // A refresh that cut the check off, or no connection, kept "not on Pro":
+    // the next visit opened on the free plan and changed a moment later.
+    db.profile = { is_pro: true };
+    await proQuery("ana").queryFn();
+    db.fail = true;
+    await expect(proQuery("ana").queryFn()).rejects.toBeTruthy();
+    expect(readStoredPro("ana")).toBe(true);
   });
 });

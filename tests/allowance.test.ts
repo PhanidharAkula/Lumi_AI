@@ -11,6 +11,7 @@ type Reply = { result: unknown };
 /** Enough of the store's REST protocol for the commands the app sends. */
 function fakeStore() {
   const strings = new Map<string, number>();
+  const texts = new Map<string, string>();
   const hashes = new Map<string, Map<string, string>>();
   const log: string[][] = [];
   const run = (cmd: (string | number)[]): Reply => {
@@ -30,7 +31,27 @@ function fakeStore() {
         return { result: next };
       }
       case "GET":
-        return { result: strings.has(key!) ? String(strings.get(key!)) : null };
+        return {
+          result: texts.has(key!)
+            ? texts.get(key!)
+            : strings.has(key!)
+              ? String(strings.get(key!))
+              : null,
+        };
+      case "SET":
+        texts.set(key!, rest[0]!);
+        return { result: "OK" };
+      case "DEL":
+        return { result: Number(strings.delete(key!)) };
+      case "HINCRBY": {
+        const hash = hashes.get(key!) ?? new Map<string, string>();
+        const next = Number(hash.get(rest[0]!) ?? 0) + Number(rest[1]);
+        hash.set(rest[0]!, String(next));
+        hashes.set(key!, hash);
+        return { result: next };
+      }
+      case "HGET":
+        return { result: hashes.get(key!)?.get(rest[0]!) ?? null };
       case "EXPIRE":
         return { result: 1 };
       case "HSET": {
@@ -368,6 +389,7 @@ describe("the week's allowance, by plan", () => {
     expect(await planOf("user-1", "token")).toEqual({
       admin: true,
       pro: false,
+      blocked: false,
     });
     expect(await getDailyTokenLimit("token", "user-1")).toBe(30_000);
   });
@@ -378,5 +400,100 @@ describe("the week's allowance, by plan", () => {
     await planOf("user-1", "token");
     await planOf("user-1", "token");
     expect(fetched).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("what an admin can do about one person", () => {
+  const ALICE = "11111111-1111-4111-8111-111111111111";
+  const BOB = "22222222-2222-4222-8222-222222222222";
+  const WEEK = "2026-11-30";
+
+  it("counts what each person costs this week, and takes back refunds", async () => {
+    const { addDailyTokens, returnDailyTokens, noteMeter, costThisWeek } =
+      await load();
+    await noteMeter(ALICE, "g-alice", WEEK);
+    await addDailyTokens("g-alice", 900, WEEK);
+    await addDailyTokens("g-alice", 100, WEEK);
+    await returnDailyTokens("g-alice", 50, WEEK);
+    // Bob has made no call: he is left out, not listed at nothing.
+    expect(await costThisWeek([ALICE, BOB])).toEqual({ [ALICE]: 950 });
+  });
+
+  it("gives a person's week back, by their account, and keeps what it cost", async () => {
+    const { addDailyTokens, noteMeter, giveWeekBack, admit, costThisWeek } =
+      await load();
+    // The allowance is counted under the Google identity, not the account.
+    await noteMeter(ALICE, "g-alice", WEEK);
+    await addDailyTokens("g-alice", 30_000, WEEK);
+    expect(await giveWeekBack(ALICE)).toBe("done");
+    expect((await admit("g-alice", "c", 10, 30, WEEK)).used).toBe(0);
+    expect(await costThisWeek([ALICE])).toEqual({ [ALICE]: 30_000 });
+  });
+
+  it("has nothing to give back to someone who made no call this week", async () => {
+    const { giveWeekBack } = await load();
+    expect(await giveWeekBack(BOB)).toBe("none");
+  });
+
+  it("cannot give anything back without the store, and says so", async () => {
+    const { giveWeekBack, costThisWeek } = await load(false);
+    expect(await giveWeekBack(ALICE)).toBe("failed");
+    expect(await costThisWeek([ALICE])).toBeNull();
+  });
+});
+
+describe("Lumi stopped by an admin", () => {
+  const settings = (rows: unknown, ok = true) => {
+    vi.stubEnv("VITE_SUPABASE_URL", "https://db.example");
+    vi.stubEnv("VITE_SUPABASE_ANON_KEY", "anon");
+    const fetched = vi.fn(
+      async () => ({ ok, json: async () => rows }) as unknown as Response
+    );
+    vi.stubGlobal("fetch", fetched);
+    return fetched;
+  };
+
+  it("reads the pause from the app's settings, and keeps it for a moment", async () => {
+    const fetched = settings([{ value: true }]);
+    const { aiPaused } = await load();
+    expect(await aiPaused("token")).toBe(true);
+    expect(await aiPaused("token")).toBe(true);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(String((fetched.mock.calls[0] as unknown[])[0])).toContain(
+      "key=eq.ai_paused"
+    );
+  });
+
+  it("is not paused when the switch is off, missing or cannot be read", async () => {
+    for (const [rows, ok] of [
+      [[{ value: false }], true],
+      [[], true],
+      [[{ value: "true" }], true],
+      [null, false],
+    ] as const) {
+      settings(rows, ok);
+      const { aiPaused } = await load();
+      expect(await aiPaused("token")).toBe(false);
+    }
+  });
+
+  it("reads a block from the profile, but never holds back an admin", async () => {
+    settings([{ is_admin: false, is_pro: true, is_blocked: true }]);
+    let { planOf } = await load();
+    expect((await planOf("user-1", "token")).blocked).toBe(true);
+    settings([{ is_admin: true, is_pro: false, is_blocked: true }]);
+    ({ planOf } = await load());
+    expect((await planOf("user-1", "token")).blocked).toBe(false);
+  });
+
+  it("refuses a blocked account first, and everyone while paused", async () => {
+    const { stoppedFor } = await load();
+    expect(stoppedFor({ blocked: true, admin: false }, true)?.code).toBe(
+      "blocked"
+    );
+    expect(stoppedFor({ blocked: false, admin: true }, true)?.code).toBe(
+      "ai_paused"
+    );
+    expect(stoppedFor({ blocked: false, admin: false }, false)).toBeNull();
   });
 });

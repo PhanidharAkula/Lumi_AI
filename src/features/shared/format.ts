@@ -51,6 +51,20 @@ export function shortDate(input: string | number | null | undefined): string {
   });
 }
 
+type When = string | number | null | undefined;
+
+/**
+ * How to write the dates of one list: short ("Nov 29") while every one of
+ * them is from this year, and each with its year ("Nov 29, 2026") as soon
+ * as one is not. A list with some years and some without read as two kinds
+ * of date (the owner saw it on Progress).
+ */
+export function datesFor(all: When[]): (input: When) => string {
+  const year = new Date().getFullYear();
+  const mixed = all.some((d) => d && new Date(d).getFullYear() !== year);
+  return mixed ? fullDate : shortDate;
+}
+
 /** "Nov 26, 2025", the year always there: for a table of dates that run
  *  over more than one year, where some with a year and some without read
  *  as two different kinds of date. */

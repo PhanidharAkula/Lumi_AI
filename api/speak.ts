@@ -27,6 +27,8 @@ import {
   countCall,
   getListenSeconds,
   planOf,
+  aiPaused,
+  stoppedFor,
 } from "./_ratelimit.js";
 
 const MODEL = process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5";
@@ -204,7 +206,14 @@ export default async function handler(req: any, res: any): Promise<void> {
   if (!auth.ok) {
     return sendJson(res, auth.status, { error: "Please sign in." });
   }
-  const account = await planOf(auth.userId, auth.token);
+  const [account, paused] = await Promise.all([
+    // Read now: see chat.ts. The readout of time left may use the copy.
+    planOf(auth.userId, auth.token, req.method === "POST"),
+    req.method === "POST" ? aiPaused(auth.token) : false,
+  ]);
+  // Stopped by an admin (see stoppedFor). The readout of time left is not.
+  const stopped = req.method === "POST" && stoppedFor(account, paused);
+  if (stopped) return sendJson(res, 403, stopped);
   if (!account.pro) {
     return sendJson(res, 403, {
       code: "pro_only",

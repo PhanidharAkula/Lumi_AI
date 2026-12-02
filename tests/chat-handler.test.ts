@@ -45,6 +45,11 @@ const state = vi.hoisted(() => ({
   limit: 200_000,
   /** Whether the account is on Pro (see planOf). */
   pro: true,
+  /** Stopped by an admin: for everyone, or for this account. */
+  paused: false,
+  blocked: false,
+  /** Whether each read of the account asked for it fresh. */
+  freshReads: [] as boolean[],
   /** What the person's other calls in flight could still cost. */
   held: 0,
   tooFast: false,
@@ -84,7 +89,11 @@ vi.mock("../api/_ratelimit.js", async (importOriginal) => {
   return {
     ...real,
     getDailyTokenLimit: async () => state.limit,
-    planOf: async () => ({ admin: false, pro: state.pro }),
+    planOf: async (_id: string, _token: string, fresh = false) => {
+      state.freshReads.push(fresh);
+      return { admin: false, pro: state.pro, blocked: state.blocked };
+    },
+    aiPaused: async () => state.paused,
     admit: async (
       userId: string,
       id: string,
@@ -438,6 +447,29 @@ describe("who may call it", () => {
     expect(res.statusCode).toBe(401);
     expect(json(res).error).toBe("Please sign in to use Lumi.");
     expect(state.requests).toHaveLength(0);
+  });
+
+  it("asks nothing of the model, and holds nothing, while Lumi is paused or the account is blocked", async () => {
+    for (const [paused, blocked, code] of [
+      [true, false, "ai_paused"],
+      [false, true, "blocked"],
+    ] as const) {
+      state.paused = paused;
+      state.blocked = blocked;
+      const res = makeResponse();
+      await handler(ask(), res);
+      expect(res.statusCode).toBe(403);
+      expect(json(res).code).toBe(code);
+      expect(json(res).error).toMatch(/\S/);
+    }
+    expect(state.requests).toHaveLength(0);
+    expect(state.holds).toHaveLength(0);
+    // The account is read afresh for every call: a block stops the next
+    // one, not one a minute later.
+    expect(state.freshReads.length).toBeGreaterThan(0);
+    expect(state.freshReads.every(Boolean)).toBe(true);
+    state.paused = false;
+    state.blocked = false;
   });
 
   it("stops at the daily allowance before calling the model", async () => {

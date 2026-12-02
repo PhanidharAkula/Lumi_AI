@@ -28,6 +28,9 @@ const KEPT = new Set([
   "quizzes",
   "chat-days",
   "study-log",
+  // The messages the person sent from Help: without them "Your messages"
+  // came in a moment after the rest of the page on every refresh.
+  "my-tickets",
 ]);
 /** Browsers allow about 5 MB for everything a site stores. */
 const MAX_CHARS = 2_500_000;

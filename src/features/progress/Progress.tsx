@@ -6,7 +6,7 @@ import { Button } from "@ui/Button";
 import { Highlight } from "@ui/Highlight";
 import { PageSpinner } from "@ui/PageSpinner";
 import { usePageMeta } from "@shared/hooks/usePageMeta";
-import { LOCALE, plural, shortDate } from "@features/shared/format";
+import { LOCALE, datesFor, plural } from "@features/shared/format";
 
 const WEEKS = 12;
 const LONG_TERM_DAYS = 21;
@@ -298,7 +298,7 @@ export default function Progress() {
                 {average}% on average
               </h2>
               <div className="mt-3 flex flex-col">
-                {tests.slice(0, 8).map((quiz) => (
+                {tests.slice(0, 8).map((quiz, _i, shown) => (
                   <Link
                     key={quiz.id}
                     to={`/library/${quiz.class_id}/test?attempt=${quiz.id}`}
@@ -311,8 +311,10 @@ export default function Progress() {
                       <span className="font-semibold text-ink">
                         {Math.round(Number(quiz.score?.percentage) || 0)}%
                       </span>
-                      <span className="w-20 text-right">
-                        {shortDate(quiz.created_at)}
+                      <span className="min-w-26 whitespace-nowrap text-right">
+                        {datesFor(shown.map((q) => q.created_at))(
+                          quiz.created_at
+                        )}
                       </span>
                     </span>
                   </Link>

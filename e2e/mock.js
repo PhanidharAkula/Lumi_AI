@@ -68,14 +68,19 @@ function seed({
   deletion = false,
   announcement = "",
   conversations = 0,
+  aiPaused = false,
+  signupsOpen = true,
+  blocked = false,
 } = {}) {
   return {
-    profiles: [{ id: USER, is_admin: admin, is_pro: pro }],
+    profiles: [{ id: USER, is_admin: admin, is_pro: pro, is_blocked: blocked }],
     app_settings: [
       { key: "account_deletion_enabled", value: deletion },
       { key: "daily_token_limit", value: 200000 },
       { key: "maintenance_mode", value: maintenance },
       { key: "announcement", value: announcement },
+      { key: "ai_paused", value: aiPaused },
+      { key: "signups_open", value: signupsOpen },
     ],
     classes: Array.from({ length: classes }, (_, i) => ({
       id: `class-${i + 1}`,
@@ -322,15 +327,40 @@ export async function installMock(context, base) {
           resetsIn: Math.max(1, Math.ceil((ends - now) / 1000)),
         };
       };
+      // Stopped by an admin, as the server decides it (stoppedFor).
+      const me = () => mock.tables.profiles.find((p) => p.id === USER);
+      const setting = (key) =>
+        mock.tables.app_settings.find((r) => r.key === key)?.value;
+      const stopped = () =>
+        me()?.is_blocked && !me()?.is_admin
+          ? {
+              code: "blocked",
+              error:
+                "Lumi is turned off for this account. Your classes, cards and tests are all here. Write to support@studywithlumi.com if you think this is a mistake.",
+            }
+          : setting("ai_paused") === true
+            ? {
+                code: "ai_paused",
+                error:
+                  "Lumi's answers, cards and tests are paused. Everything you've made is here, and reviewing works as usual.",
+              }
+            : null;
       if (url.pathname === "/api/usage") {
         const u = mock.behave.usage;
         return json({
           used: u.used,
           limit: u.limit,
           remaining: Math.max(0, u.limit - u.used),
+          blocked: !!me()?.is_blocked && !me()?.is_admin,
           ...day(),
         });
       }
+      if (
+        (url.pathname === "/api/chat" ||
+          (url.pathname === "/api/speak" && req.method() === "POST")) &&
+        stopped()
+      )
+        return json(stopped(), 403);
       if (url.pathname === "/api/speak") {
         const me = mock.tables.profiles.find((p) => p.id === USER);
         if (!me?.is_pro)
@@ -372,6 +402,22 @@ export async function installMock(context, base) {
           headers: { ...cors, "content-type": "audio/wav" },
           body: wav,
         });
+      }
+      if (url.pathname === "/api/stats" && req.method() === "POST") {
+        // What each person cost this week: a figure for every other one.
+        if (Array.isArray(body?.use))
+          return json({
+            use: Object.fromEntries(
+              body.use
+                .map((id, i) => [id, i % 2 ? 0 : (i + 1) * 1500])
+                .filter(([, units]) => units > 0)
+            ),
+          });
+        if (typeof body?.giveBack === "string")
+          return json({
+            outcome: body.giveBack.endsWith("1") ? "none" : "done",
+          });
+        return json({ error: "Invalid request body" }, 400);
       }
       if (url.pathname === "/api/stats") {
         return json({
@@ -599,6 +645,26 @@ export async function installMock(context, base) {
                 : null;
           }
           return json({ ok: true, is_pro: false });
+        }
+        if (fn === "signups_open")
+          return json(
+            mock.tables.app_settings.find((r) => r.key === "signups_open")
+              ?.value !== false
+          );
+        if (fn === "admin_get_blocked_users")
+          return json(
+            mock.tables.__people
+              .filter((x) => x.is_blocked)
+              .map((x) => ({ user_id: x.user_id }))
+          );
+        if (fn === "admin_set_user_blocked") {
+          const p = mock.tables.__people.find(
+            (x) => x.user_id === body?.target_user_id
+          );
+          if (p?.is_admin && body?.make_blocked)
+            return json({ ok: false, error: "admin" });
+          if (p) p.is_blocked = !!body?.make_blocked;
+          return json({ ok: true, is_blocked: !!body?.make_blocked });
         }
         if (fn === "admin_get_pro_users")
           return json(

@@ -6,7 +6,7 @@ import type { ClassRow, QuizRow } from "@data/types";
 import { Button, IconButton } from "@ui/Button";
 import { ConfirmDialog } from "@ui/Dialog";
 import { toast } from "@ui/Toast";
-import { quizSources, shortDate, sourceNames } from "@features/shared/format";
+import { datesFor, quizSources, sourceNames } from "@features/shared/format";
 
 interface Props {
   classRow: ClassRow;
@@ -105,8 +105,10 @@ export function TestsTab({
                   <span className="tnum w-14 shrink-0 text-right text-body font-semibold text-ink">
                     {Math.round(score?.percentage ?? 0)}%
                   </span>
-                  <span className="tnum w-24 shrink-0 text-right text-body text-pencil">
-                    {shortDate(quiz.created_at)}
+                  <span className="tnum min-w-26 shrink-0 whitespace-nowrap text-right text-body text-pencil">
+                    {datesFor(quizzes.map((q) => q.created_at))(
+                      quiz.created_at
+                    )}
                   </span>
                 </Link>
                 <IconButton

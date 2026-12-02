@@ -385,7 +385,9 @@ await state(
         );
         await sleep(300);
         must(
-          /CHEM 201\. No cards\./.test(await page.locator("main").innerText()),
+          /CHEM 201\. Created [A-Z][a-z]{2} \d{1,2}, \d{4}\. No cards\./.test(
+            await page.locator("main").innerText()
+          ),
           "the note or the empty state is missing"
         );
         must((await dialog().count()) === 0, "the dialog is still up");

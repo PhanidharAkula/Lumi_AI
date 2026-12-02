@@ -63,6 +63,13 @@ if (DAY_KEY_SEC <= DATE_LIVES_SEC) {
 const MIN_SEC = 60;
 
 const tokKey = (userId: string, day: string) => `tok:${userId}:${day}`;
+/** What each person has cost this week, for the admin's list: one hash a
+ *  week, a field for each person (by who the allowance is counted for). */
+const costKey = (day: string) => `use:${day}`;
+/** Who an account's allowance is counted for, and in which week, as of its
+ *  last call: "<meter id> <week>". An admin knows the account, the count is
+ *  kept under the person (see meterIdOf), and this joins the two. */
+const meterKey = (accountId: string) => `meter:${accountId}`;
 const burstKey = (userId: string) => `burst:${userId}`;
 const holdKey = (userId: string) => `hold:${userId}`;
 
@@ -118,6 +125,8 @@ export async function addDailyTokens(
     await kvPipe([
       ["INCRBY", key, String(Math.ceil(tokens))],
       ["EXPIRE", key, String(DAY_KEY_SEC), "NX"],
+      ["HINCRBY", costKey(day), userId, String(Math.ceil(tokens))],
+      ["EXPIRE", costKey(day), String(DAY_KEY_SEC), "NX"],
     ]);
   } catch (err) {
     console.error("[budget] addDailyTokens failed:", (err as Error)?.message);
@@ -137,7 +146,10 @@ export async function returnDailyTokens(
 ): Promise<void> {
   if (!KV_CONFIGURED || !(tokens > 0)) return;
   try {
-    await kvSingle(["DECRBY", tokKey(userId, day), String(Math.floor(tokens))]);
+    await kvPipe([
+      ["DECRBY", tokKey(userId, day), String(Math.floor(tokens))],
+      ["HINCRBY", costKey(day), userId, String(-Math.floor(tokens))],
+    ]);
   } catch (err) {
     console.error(
       "[budget] returnDailyTokens failed:",
@@ -321,11 +333,166 @@ export async function callCounts(): Promise<{
   }
 }
 
+/* ── What an admin can do about one person ──────────────────────────────── */
+
+/**
+ * Note who an account's allowance is counted for, and its week, so an admin
+ * who names the account can find its count. Never throws.
+ */
+export async function noteMeter(
+  accountId: string,
+  meterId: string,
+  week: string
+): Promise<void> {
+  if (!KV_CONFIGURED) return;
+  try {
+    await kvSingle([
+      "SET",
+      meterKey(accountId),
+      `${meterId} ${week}`,
+      "EX",
+      String(DAY_KEY_SEC),
+    ]);
+  } catch (err) {
+    console.error("[admin] noteMeter failed:", (err as Error)?.message);
+  }
+}
+
+/** What each of these accounts has cost in its current week, in units, by
+ *  account. An account with no call this week is left out. Null with no
+ *  store, or when it could not be read. */
+export async function costThisWeek(
+  accountIds: string[]
+): Promise<Record<string, number> | null> {
+  if (!KV_CONFIGURED) return null;
+  try {
+    const ids = accountIds.slice(0, 5000);
+    const meters = ids.length
+      ? await kvPipe(ids.map((id) => ["GET", meterKey(id)]))
+      : [];
+    const asks: [string, string, string][] = [];
+    meters.forEach((m, i) => {
+      const [meter, week] = String(m?.result ?? "").split(" ");
+      if (meter && week) asks.push([ids[i]!, meter, week]);
+    });
+    const used = asks.length
+      ? await kvPipe(
+          asks.map(([, meter, week]) => ["HGET", costKey(week), meter])
+        )
+      : [];
+    const out: Record<string, number> = {};
+    asks.forEach(([id], i) => {
+      const units = Math.max(0, Number(used[i]?.result ?? 0) || 0);
+      if (units > 0) out[id] = units;
+    });
+    return out;
+  } catch (err) {
+    console.error("[admin] costThisWeek failed:", (err as Error)?.message);
+    return null;
+  }
+}
+
+/**
+ * Give an account its week's allowance back: the count it is held to is
+ * taken away, and it starts again from nothing. What it cost stays in the
+ * use above, which is what Lumi spent and not what it may spend. "none"
+ * when the account has made no call this week (there is nothing to give
+ * back), "failed" when the store could not be reached.
+ */
+export async function giveWeekBack(
+  accountId: string
+): Promise<"done" | "none" | "failed"> {
+  if (!KV_CONFIGURED) return "failed";
+  try {
+    const kept = String((await kvSingle(["GET", meterKey(accountId)])) ?? "");
+    const [meter, week] = kept.split(" ");
+    if (!meter || !week) return "none";
+    await kvSingle(["DEL", tokKey(meter, week)]);
+    return "done";
+  } catch (err) {
+    console.error("[admin] giveWeekBack failed:", (err as Error)?.message);
+    return "failed";
+  }
+}
+
+/* ── Lumi paused for everyone ────────────────────────────────────────────── */
+
+let pausedKept: { paused: boolean; at: number } | null = null;
+/** How long one reading of the switch is trusted by this server. The switch
+ *  reaches every call within this long of being turned. */
+export const PAUSE_TTL_MS = 15_000;
+
+/**
+ * Whether an admin has paused Lumi for everyone (Admin, Controls), from the
+ * app's settings, read with the person's own sign-in (everyone signed in may
+ * read them). Kept for 15 seconds. Not paused when it cannot be read: the
+ * switch is there to stop spending, and a settings table that cannot be read
+ * must not take the app down with it.
+ */
+export async function aiPaused(userToken: string): Promise<boolean> {
+  if (!SUPABASE_URL || !SUPABASE_ANON || !userToken) return false;
+  if (pausedKept && Date.now() - pausedKept.at < PAUSE_TTL_MS) {
+    return pausedKept.paused;
+  }
+  try {
+    const resp = await fetch(
+      `${SUPABASE_URL}/rest/v1/app_settings?key=eq.ai_paused&select=value`,
+      {
+        headers: {
+          apikey: SUPABASE_ANON,
+          Authorization: `Bearer ${userToken}`,
+        },
+        signal: AbortSignal.timeout(3000),
+      }
+    );
+    if (!resp.ok) return pausedKept?.paused ?? false;
+    const rows = (await resp.json()) as { value?: unknown }[];
+    const paused = rows?.[0]?.value === true;
+    pausedKept = { paused, at: Date.now() };
+    return paused;
+  } catch {
+    return pausedKept?.paused ?? false;
+  }
+}
+
+/** Forget the switch as last read, so the next call reads it again. */
+export function forgetPaused(): void {
+  pausedKept = null;
+}
+
+/**
+ * The refusal for a call an admin has stopped, or null. Used by the AI route
+ * and by Listen (speak.ts), which costs money in the same way.
+ */
+export function stoppedFor(
+  account: { blocked: boolean; admin: boolean },
+  paused: boolean
+): { code: string; error: string } | null {
+  if (account.blocked) {
+    return {
+      code: "blocked",
+      error:
+        "Lumi is turned off for this account. Your classes, cards and tests are all here. Write to support@studywithlumi.com if you think this is a mistake.",
+    };
+  }
+  if (paused) {
+    return {
+      code: "ai_paused",
+      error:
+        "Lumi's answers, cards and tests are paused. Everything you've made is here, and reviewing works as usual.",
+    };
+  }
+  return null;
+}
+
 /* ── Who the person is to the app: an admin, on Pro ──────────────────────── */
 
 export interface Account {
   admin: boolean;
   pro: boolean;
+  /** An admin has blocked the account (script 37): Lumi does nothing for
+   *  it until they unblock it. */
+  blocked: boolean;
 }
 
 const accountCache = new Map<string, Account & { at: number }>();
@@ -363,17 +530,25 @@ export async function planOf(
   // Read it now, whatever is kept: the plan has just been changed.
   fresh = false
 ): Promise<Account> {
-  const none = { admin: false, pro: false };
+  const none = { admin: false, pro: false, blocked: false };
   if (!SUPABASE_URL || !SUPABASE_ANON || !userToken || !userId) return none;
   const kept = accountCache.get(userId);
   if (!fresh && kept && Date.now() - kept.at < ACCOUNT_TTL_MS) return kept;
   try {
-    const both = await profileOf(userId, userToken, "is_admin,is_pro");
-    const row = both ?? (await profileOf(userId, userToken, "is_admin"));
+    // Each column is newer than the one before it (scripts 34 and 37):
+    // asked for together, then without the newest, so that a database a
+    // script behind still answers.
+    const row =
+      (await profileOf(userId, userToken, "is_admin,is_pro,is_blocked")) ??
+      (await profileOf(userId, userToken, "is_admin,is_pro")) ??
+      (await profileOf(userId, userToken, "is_admin"));
     if (!row) return kept ?? none;
     const account = {
       admin: row.is_admin === true,
       pro: row.is_pro === true,
+      // An admin is never held back by a block: one cannot be set on an
+      // admin, and an admin must always be able to undo things.
+      blocked: row.is_blocked === true && row.is_admin !== true,
     };
     if (accountCache.size > 5000) accountCache.clear();
     accountCache.set(userId, { ...account, at: Date.now() });
